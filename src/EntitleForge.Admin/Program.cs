@@ -11,14 +11,22 @@ using EntitleForge.Admin.Utils;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 
-var builder = WebApplication.CreateBuilder(args);
+var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+{
+    Args = args,
+    ContentRootPath = PathUtils.GetContentRoot()
+});
 
-// User systemd (Type=notify): reports "ready" once the database is migrated
+// Use systemd (Type=notify): reports "ready" once the database is migrated
 // and Kestrel is listening.  A no-op elsewhere.
 builder.Host.UseSystemd();
 
+// Windows Service: answers the service manager's start and stop requests, and also logs to the
+// Application event log.  A no-op elsewhere.
+builder.Services.AddWindowsService(o => o.ServiceName = "EntitleForgeAdmin");
+
 // All admin state (database and Data Protection key ring) lives in one folder. Back it up.
-var dataDir = PathUtils.GetDataPath(builder.Configuration);
+var dataDir = PathUtils.GetDataPath(builder.Configuration, builder.Environment.ContentRootPath);
 
 // Data protection
 var dataProtection = builder.Services.AddDataProtection()
@@ -44,7 +52,7 @@ builder.Services.AddSingleton<LicenseIssuer>();
 builder.Services.AddSingleton<DatabaseInitializer>();
 builder.Services.AddAdminIdentity();
 builder.Services.AddLicenseApi(builder.Configuration);
-builder.Services.AddCustomerPortal(builder.Configuration, dataDir);
+builder.Services.AddCustomerPortal(builder.Configuration, dataDir, builder.Environment.ContentRootPath);
 builder.Services.AddOpenApi();
 builder.Services.AddHealthChecks();
 builder.Services.AddRazorComponents().AddInteractiveServerComponents();

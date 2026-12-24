@@ -15,6 +15,7 @@
     <ItemGroup>
         <PackageReference Include="MailKit" Version="5.1.1" />
         <PackageReference Include="Microsoft.Extensions.Hosting.Systemd" Version="11.0.1" />
+        <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="11.0.1" />
         <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="11.0.1" />
         <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="11.0.1" />
         <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="11.0.1">

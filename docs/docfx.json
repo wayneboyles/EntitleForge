@@ -1,0 +1,42 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dotnet/docfx/main/schemas/docfx.schema.json",
+  "metadata": [
+    {
+      "src": [
+        {
+          "src": "../src",
+          "files": [
+            "EntitleForge/EntitleForge.csproj",
+            "EntitleForge.AspNetCore/EntitleForge.AspNetCore.csproj"
+          ]
+        }
+      ],
+      "dest": "api"
+    }
+  ],
+  "build": {
+    "content": [
+      {
+        "files": [ "**/*.{md,yml}" ],
+        "exclude": [ "_site/**", "template/**", "README.md" ]
+      }
+    ],
+    "resource": [
+      {
+        "src": "../assets",
+        "files": [ "icon.svg", "logo-dark.svg" ],
+        "dest": "images"
+      }
+    ],
+    "output": "_site",
+    "template": [ "default", "modern", "template" ],
+    "globalMetadata": {
+      "_appName": "",
+      "_appTitle": "EntitleForge",
+      "_appLogoPath": "images/logo-dark.svg",
+      "_appFaviconPath": "images/icon.svg",
+      "_appFooter": "<span>Copyright &copy; 2026 Wayne Boyles. Licensed under the Apache License 2.0.</span>",
+      "_enableSearch": true
+    }
+  }
+}

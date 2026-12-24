@@ -1,0 +1,10 @@
+- name: Blazor router with locked pages
+  href: blazor-router.md
+- name: License page
+  href: license-page.md
+- name: Minimal API
+  href: minimal-api.md
+- name: Worker service
+  href: worker-service.md
+- name: Testing licensed code
+  href: testing.md

@@ -8,7 +8,8 @@ namespace EntitleForge.AspNetCore.Components;
 /// <summary>
 /// Put on a routable page to hide it until a license that includes the feature is active:
 /// <c>@attribute [RequiresFeature(Feature.Reports)]</c>, where Feature is the product's generated enum.
-/// The app's router enforces it (see <see cref="For"/>), so a page cannot be reached by typing its URL either.
+/// <see cref="LicensedRouter"/> enforces it, so a page cannot be reached by typing its URL either. Blazor's own router does not:
+/// an app that uses that one must check <see cref="For"/> itself.
 /// </summary>
 [AttributeUsage(AttributeTargets.Class, Inherited = true)]
 public sealed class RequiresFeatureAttribute : Attribute

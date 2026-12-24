@@ -64,7 +64,8 @@ public sealed class SigningKeyService(IDbContextFactory<AdminDbContext> dbFactor
     }
 
     /// <summary>
-    /// Imports a key from a password-protected PEM backup (see <see cref="ExportBackupPemAsync"/>).
+    /// Imports a key from a password-protected PEM backup (see <see cref="ExportBackupPemAsync"/>). If the product has the
+    /// key but this server can't decrypt it (the database came from another server), it is repaired and keeps its id.
     /// </summary>
     /// <param name="productId">The product.</param>
     /// <param name="name">The key's name.</param>
@@ -72,7 +73,7 @@ public sealed class SigningKeyService(IDbContextFactory<AdminDbContext> dbFactor
     /// <param name="password">The backup's password.</param>
     /// <returns>The imported key.</returns>
     /// <exception cref="CryptographicException">The PEM or password is wrong, or the key is not ECDSA P-256.</exception>
-    /// <exception cref="InvalidOperationException">The product already has this key.</exception>
+    /// <exception cref="InvalidOperationException">The product already has this key, and it works.</exception>
     public async Task<SigningKey> ImportAsync(ushort productId, string name, string pem, string password)
     {
         using var ecdsa = ECDsa.Create();
@@ -84,8 +85,17 @@ public sealed class SigningKeyService(IDbContextFactory<AdminDbContext> dbFactor
 
         var spki = SigningKeyUtil.ExportPublic(ecdsa);
         var existing = (await GetForProductAsync(productId)).FirstOrDefault(k => k.PublicKey.AsSpan().SequenceEqual(spki));
-        if (existing is not null) throw new InvalidOperationException($"This product already has this key, as key #{existing.Id}.");
-        return await AddAsync(productId, name, ecdsa);
+        if (existing is null)
+        {
+            return await AddAsync(productId, name, ecdsa);
+        }
+
+        if (CanDecrypt(existing))
+        {
+            throw new InvalidOperationException($"This product already has this key, as key #{existing.Id}.");
+        }
+
+        return await RestorePrivateKeyAsync(productId, existing.Id, ecdsa);
     }
 
     /// <summary>
@@ -153,6 +163,39 @@ public sealed class SigningKeyService(IDbContextFactory<AdminDbContext> dbFactor
         var pkcs8 = _protector.Unprotect(key.ProtectedPrivateKey);
         try { return SigningKeyUtil.ImportPrivate(pkcs8); }
         finally { CryptographicOperations.ZeroMemory(pkcs8); }
+    }
+
+    private bool CanDecrypt(SigningKey key)
+    {
+        try
+        {
+            CryptographicOperations.ZeroMemory(_protector.Unprotect(key.ProtectedPrivateKey));
+            return true;
+        }
+        catch (CryptographicException)
+        {
+            return false;
+        }
+    }
+
+    // Shipped apps look keys up by id, so a repaired key must keep the id it had.
+    private async Task<SigningKey> RestorePrivateKeyAsync(ushort productId, byte id, ECDsa ecdsa)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync();
+        var key = await db.SigningKeys.SingleAsync(k => k.ProductId == productId && k.Id == id);
+        var pkcs8 = SigningKeyUtil.ExportPrivate(ecdsa);
+        try
+        {
+            key.ProtectedPrivateKey = _protector.Protect(pkcs8);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(pkcs8);
+        }
+
+        await db.SaveChangesAsync();
+        logger.LogInformation("Product {Product}: restored the private key of signing key {Id} from a backup", productId, id);
+        return key;
     }
 
     private async Task<SigningKey> AddAsync(ushort productId, string name, ECDsa ecdsa)
