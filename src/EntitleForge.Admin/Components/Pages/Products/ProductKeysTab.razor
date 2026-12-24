@@ -1,0 +1,163 @@
+@inject SigningKeyService Keys
+@inject IJSRuntime JS
+@inject CurrentUser Me
+
+@if (_message is not null)
+{
+    <div class="alert @(_isError ? "alert-danger" : "alert-success") alert-dismissible" role="alert">
+        <div class="alert-icon"><Icon Name="@(_isError ? "alert-circle" : "check")" Class="alert-icon" /></div>
+        <div>@_message</div>
+        <button type="button" class="btn-close" aria-label="Close" @onclick="() => _message = null"></button>
+    </div>
+}
+
+<div class="card mb-3">
+    <div class="card-header"><h3 class="card-title">Signing keys for @Product.Name</h3></div>
+    <div class="card-body">
+        <p class="text-secondary">
+            Each product has its own ECDSA P-256 key pairs, so a leaked key affects only one product. Private keys never leave this tool.
+            The app contains only the <em>trusted</em> public keys, through its generated <a href="products/@Product.Id/integration">ProductLicense.cs</a>.
+        </p>
+        <ul class="steps steps-vertical steps-counter mb-0">
+            <li class="step-item">Create a key and <strong>back it up</strong>. If this machine is lost, the key can't be recovered.</li>
+            <li class="step-item">Regenerate ProductLicense.cs and ship an app build that trusts the new key.</li>
+            <li class="step-item">Make the new key <em>active</em>. New licenses are then signed with it.</li>
+            <li class="step-item">Keep older keys trusted for as long as licenses signed with them should keep working.</li>
+        </ul>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-vcenter card-table">
+            <thead><tr><th class="w-1">Id</th><th>Name</th><th>Fingerprint</th><th>Created</th><th>Trusted by app</th><th>Status</th><th class="w-1"></th></tr></thead>
+            <tbody>
+                @foreach (var k in Product.SigningKeys)
+                {
+                    <tr class="@(k.IsTrusted ? "" : "opacity-50")">
+                        <td>#@k.Id</td>
+                        <td>@k.Name</td>
+                        <td><code class="small">@SigningKeyUtil.Fingerprint(k.PublicKey)</code></td>
+                        <td class="text-secondary">@k.CreatedUtc.ToLocalTime().ToString("yyyy-MM-dd")</td>
+                        <td>
+                            <label class="form-check form-switch mb-0">
+                                <input class="form-check-input" type="checkbox" aria-label="Trusted by app" checked="@k.IsTrusted" disabled="@k.IsActive" @onchange="e => SetTrustedAsync(k, (bool)e.Value!)" />
+                            </label>
+                        </td>
+                        <td>@if (k.IsActive) { <span class="status status-green"><span class="status-dot status-dot-animated"></span> Active</span> }</td>
+                        <td>
+                            <div class="btn-list flex-nowrap">
+                                @if (!k.IsActive && k.IsTrusted) { <button class="btn btn-sm" @onclick="() => ActivateAsync(k)"><Icon Name="star" /> Make active</button> }
+                                <button class="btn btn-sm" @onclick="() => { _backupFor = k; _message = null; }"><Icon Name="download" /> Back up…</button>
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@if (_backupFor is { } bk)
+{
+    <div class="card mb-3">
+        <div class="card-header">
+            <h3 class="card-title">Back up key #@bk.Id</h3>
+            <div class="card-actions"><button class="btn-close" aria-label="Close" @onclick="() => _backupFor = null"></button></div>
+        </div>
+        <div class="card-body">
+            <p class="text-secondary">Downloads the private key as a password-protected PEM file. Store the file and the password separately, offline.
+                Never put this file in an app's source code: apps get the public key from ProductLicense.cs.</p>
+            <div class="input-group">
+                <input class="form-control" type="password" autocomplete="new-password" placeholder="Password (at least 12 characters)" aria-label="Backup password" @bind="_backupPassword" @bind:event="oninput" />
+                <button class="btn btn-primary" disabled="@((_backupPassword?.Length ?? 0) < 12)" @onclick="BackupAsync"><Icon Name="download" /> Download backup</button>
+            </div>
+        </div>
+    </div>
+}
+
+<div class="row row-cards">
+    <div class="col-lg-6">
+        <div class="card">
+            <div class="card-header"><h3 class="card-title"><Icon Name="plus" Class="me-2" /> Create a new key</h3></div>
+            <div class="card-body">
+                <div class="input-group">
+                    <input class="form-control" placeholder="Name, e.g. Production 2027" aria-label="Key name" @bind="_newName" />
+                    <button class="btn btn-primary" @onclick="CreateAsync">Create</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="card">
+            <div class="card-header"><h3 class="card-title"><Icon Name="upload" Class="me-2" /> Restore from backup</h3></div>
+            <div class="card-body">
+                <textarea class="form-control font-monospace mb-2" rows="3" placeholder="-----BEGIN ENCRYPTED PRIVATE KEY-----" aria-label="Backup PEM" @bind="_importPem"></textarea>
+                <div class="row g-2">
+                    <div class="col"><input class="form-control" placeholder="Name" aria-label="Name" @bind="_importName" /></div>
+                    <div class="col"><input class="form-control" type="password" placeholder="Backup password" aria-label="Backup password" @bind="_importPassword" /></div>
+                    <div class="col-auto"><button class="btn" @onclick="ImportAsync">Restore</button></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    /// <summary>
+    /// The product, with its signing keys loaded.
+    /// </summary>
+    [Parameter, EditorRequired] public Product Product { get; set; } = null!;
+    /// <summary>
+    /// Raised after a change, so the page reloads the product.
+    /// </summary>
+    [Parameter] public EventCallback Changed { get; set; }
+
+    private string? _newName, _message, _backupPassword, _importPem, _importName, _importPassword;
+    private bool _isError;
+    private SigningKey? _backupFor;
+
+    private async Task RunAsync(Func<Task<string>> action)
+    {
+        try { await Me.RequireAsync(Policies.ManageCatalog); _message = await action(); _isError = false; }
+        catch (Exception ex) { _message = ex.Message; _isError = true; }
+        await Changed.InvokeAsync();
+    }
+
+    private Task CreateAsync() => RunAsync(async () =>
+    {
+        var k = await Keys.CreateAsync(Product.Id, _newName ?? "");
+        _newName = null;
+        return k.IsActive
+            ? $"Created key #{k.Id}, now active. Back it up and regenerate ProductLicense.cs."
+            : $"Created key #{k.Id}. Back it up and ship an app build that trusts it (regenerate ProductLicense.cs) before making it active.";
+    });
+
+    private Task ActivateAsync(SigningKey k) => RunAsync(async () =>
+    {
+        await Keys.SetActiveAsync(Product.Id, k.Id);
+        return $"Key #{k.Id} is now active. App builds that don't trust it will reject new licenses.";
+    });
+
+    private Task SetTrustedAsync(SigningKey k, bool trusted) => RunAsync(async () =>
+    {
+        await Keys.SetTrustedAsync(Product.Id, k.Id, trusted);
+        return trusted
+            ? $"Key #{k.Id} will be trusted by the app. Regenerate ProductLicense.cs."
+            : $"Key #{k.Id} will no longer be trusted. Licenses signed with it stop working in builds made from the regenerated ProductLicense.cs.";
+    });
+
+    private Task ImportAsync() => RunAsync(async () =>
+    {
+        var k = await Keys.ImportAsync(Product.Id, _importName ?? "Restored key", _importPem ?? "", _importPassword ?? "");
+        _importPem = _importPassword = _importName = null;
+        return $"Restored as key #{k.Id}. Keys signed with it before name its original id, so restore keys in their original order to keep the ids.";
+    });
+
+    private Task BackupAsync() => RunAsync(async () =>
+    {
+        var pem = await Keys.ExportBackupPemAsync(Product.Id, _backupFor!.Id, _backupPassword!);
+        try { await JS.InvokeVoidAsync("downloadText", $"{Product.Code}-signing-key-{_backupFor.Id}.pem", pem); }
+        catch (JSException) { return "The browser blocked the download."; }
+        _backupFor = null;
+        _backupPassword = null;
+        return "Backup downloaded.";
+    });
+}

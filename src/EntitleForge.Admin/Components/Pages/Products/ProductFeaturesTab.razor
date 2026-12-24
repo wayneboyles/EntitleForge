@@ -1,0 +1,115 @@
+@inject ProductService ProductSvc
+@inject CurrentUser Me
+
+<div class="card mb-3">
+    <div class="card-header"><h3 class="card-title">Features</h3></div>
+    <div class="card-body pb-0">
+        <p class="text-secondary small">
+            Each feature is one bit in the license key. Bits are permanent: a retired feature keeps its bit, so keys in the field still read correctly.
+            After adding a feature, regenerate the app's <a href="products/@Product.Id/integration">ProductLicense.cs</a> and gate the new code with
+            <code>Feature.YourKey</code>.
+        </p>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-vcenter card-table">
+            <thead><tr><th class="w-1">Bit</th><th>Key (C#)</th><th>Name</th><th>Description</th><th>Status</th><th class="w-1"></th></tr></thead>
+            <tbody>
+                @foreach (var f in Product.Features)
+                {
+                    @if (_editing?.Bit == f.Bit)
+                    {
+                        <tr>
+                            <td>@f.Bit</td>
+                            <td><code>@f.Key</code></td>
+                            <td><input class="form-control form-control-sm" aria-label="Name" @bind="_editing.Name" /></td>
+                            <td><input class="form-control form-control-sm" aria-label="Description" @bind="_editing.Description" /></td>
+                            <td>
+                                <label class="form-check mb-0">
+                                    <input class="form-check-input" type="checkbox" @bind="_editing.IsRetired" />
+                                    <span class="form-check-label">Retired</span>
+                                </label>
+                            </td>
+                            <td>
+                                <div class="btn-list flex-nowrap">
+                                    <button class="btn btn-sm btn-primary" @onclick="SaveEditAsync">Save</button>
+                                    <button class="btn btn-sm" @onclick="() => _editing = null">Cancel</button>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                    else
+                    {
+                        <tr class="@(f.IsRetired ? "opacity-50" : "")">
+                            <td>@f.Bit</td>
+                            <td><code>@f.Key</code></td>
+                            <td>@f.Name</td>
+                            <td class="text-secondary">@f.Description</td>
+                            <td>@if (f.IsRetired) { <span class="badge bg-secondary-lt">retired</span> } else { <span class="badge bg-success-lt">offered</span> }</td>
+                            <td><AuthorizeView Policy="@Policies.ManageCatalog" Context="auth"><button class="btn btn-sm" @onclick="() => StartEdit(f)"><Icon Name="pencil" /> Edit</button></AuthorizeView></td>
+                        </tr>
+                    }
+                }
+                @if (Product.Features.Count == 0)
+                {
+                    <tr><td colspan="6" class="text-secondary text-center py-4">No features yet. Without any, only the Full edition makes sense.</td></tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<AuthorizeView Policy="@Policies.ManageCatalog" Context="auth">
+<div class="card">
+    <div class="card-header"><h3 class="card-title">Add a feature</h3></div>
+    <div class="card-body">
+        <div class="row g-2">
+            <div class="col-md-3"><input class="form-control font-monospace" placeholder="Key, e.g. DataExport" aria-label="Key" @bind="_newKey" /></div>
+            <div class="col-md-3"><input class="form-control" placeholder="Display name (optional)" aria-label="Display name" @bind="_newName" /></div>
+            <div class="col-md-4"><input class="form-control" placeholder="Description (optional)" aria-label="Description" @bind="_newDescription" /></div>
+            <div class="col-md-2"><button class="btn btn-primary w-100" @onclick="AddAsync"><Icon Name="plus" /> Add</button></div>
+        </div>
+        <small class="form-hint mt-2">It goes on bit @NextBit. Editions marked "all features" get it automatically. Editions with a fixed list don't.</small>
+        @if (_error is not null) { <div class="alert alert-danger mt-3 mb-0">@_error</div> }
+    </div>
+</div>
+</AuthorizeView>
+
+@code {
+    /// <summary>
+    /// The product, with its features loaded.
+    /// </summary>
+    [Parameter, EditorRequired] public Product Product { get; set; } = null!;
+    /// <summary>
+    /// Raised after a change, so the page reloads the product.
+    /// </summary>
+    [Parameter] public EventCallback Changed { get; set; }
+
+    private ProductFeature? _editing;
+    private string? _newKey, _newName, _newDescription, _error;
+
+    private int NextBit => Product.Features.Count == 0 ? 0 : Product.Features.Max(f => f.Bit) + 1;
+
+    private void StartEdit(ProductFeature f) =>
+        _editing = new ProductFeature { Bit = f.Bit, Key = f.Key, Name = f.Name, Description = f.Description, IsRetired = f.IsRetired };
+
+    private async Task SaveEditAsync()
+    {
+        await Me.RequireAsync(Policies.ManageCatalog);
+        await ProductSvc.UpdateFeatureAsync(Product.Id, _editing!.Bit, _editing.Name, _editing.Description, _editing.IsRetired);
+        _editing = null;
+        await Changed.InvokeAsync();
+    }
+
+    private async Task AddAsync()
+    {
+        _error = null;
+        try
+        {
+            await Me.RequireAsync(Policies.ManageCatalog);
+            await ProductSvc.AddFeatureAsync(Product.Id, _newKey ?? "", _newName ?? "", _newDescription);
+            _newKey = _newName = _newDescription = null;
+            await Changed.InvokeAsync();
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or UnauthorizedAccessException) { _error = ex.Message; }
+    }
+}

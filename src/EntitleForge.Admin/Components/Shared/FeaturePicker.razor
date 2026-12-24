@@ -1,0 +1,39 @@
+@* Checkbox list of a product's offered features, bound to a 64-bit mask. *@
+<div>
+    @foreach (var f in Features.Where(f => !f.IsRetired))
+    {
+        <label class="form-check form-check-inline" title="@f.Description">
+            <input class="form-check-input" type="checkbox" disabled="@Disabled" checked="@((Mask & f.Mask) != 0)" @onchange="e => Toggle(f, (bool)e.Value!)" />
+            <span class="form-check-label">@f.Name</span>
+        </label>
+    }
+    @if (!Features.Any(f => !f.IsRetired))
+    {
+        <span class="text-secondary small">This product has no features yet.</span>
+    }
+</div>
+
+@code {
+    /// <summary>
+    /// The features to choose from.
+    /// </summary>
+    [Parameter, EditorRequired] public IReadOnlyList<ProductFeature> Features { get; set; } = [];
+    /// <summary>
+    /// The chosen feature bits.
+    /// </summary>
+    [Parameter] public ulong Mask { get; set; }
+    /// <summary>
+    /// Raised when the chosen bits change, for two-way binding.
+    /// </summary>
+    [Parameter] public EventCallback<ulong> MaskChanged { get; set; }
+    /// <summary>
+    /// True to show the choice read-only.
+    /// </summary>
+    [Parameter] public bool Disabled { get; set; }
+
+    private Task Toggle(ProductFeature f, bool on)
+    {
+        Mask = on ? Mask | f.Mask : Mask & ~f.Mask;
+        return MaskChanged.InvokeAsync(Mask);
+    }
+}

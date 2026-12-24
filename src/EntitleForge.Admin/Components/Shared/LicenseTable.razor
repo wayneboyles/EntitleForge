@@ -1,0 +1,49 @@
+@* Expects Product and Customer to be loaded on each license. Renders edge to edge inside a card. *@
+<div class="table-responsive">
+    <table class="table table-vcenter card-table">
+        <thead>
+            <tr>
+                <th>Issued</th>
+                @if (ShowProduct) { <th>Product</th> }
+                @if (ShowCustomer) { <th>Customer</th> }
+                <th>Edition</th><th>Machine</th><th>Expires</th><th>Status</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var l in Licenses)
+            {
+                <tr>
+                    <td class="text-nowrap"><a href="licenses/@l.Id">@l.IssuedUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</a></td>
+                    @if (ShowProduct) { <td><a href="products/@l.ProductId" class="text-reset">@l.Product?.Name</a></td> }
+                    @if (ShowCustomer) { <td><a href="customers/@l.CustomerId" class="text-reset">@l.Customer?.Name</a></td> }
+                    <td>@EditionName(l)</td>
+                    <td>@if (l.MachineId is { } m) { <code>@m</code> } else if (l.CustomerRegistersMachine) { <span class="text-secondary">customer registers</span> } else { <code>any</code> }</td>
+                    <td class="text-nowrap">@(l.ExpiresUtc?.ToString("yyyy-MM-dd") ?? "Never")</td>
+                    <td><LicenseStateBadge License="l" /></td>
+                </tr>
+            }
+            @if (Licenses.Count == 0)
+            {
+                <tr><td colspan="7" class="text-secondary text-center py-4">No licenses yet.</td></tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+@code {
+    /// <summary>
+    /// The licenses to list, with their customer and product loaded.
+    /// </summary>
+    [Parameter, EditorRequired] public IReadOnlyList<IssuedLicense> Licenses { get; set; } = [];
+    /// <summary>
+    /// Whether to show the customer column.
+    /// </summary>
+    [Parameter] public bool ShowCustomer { get; set; } = true;
+    /// <summary>
+    /// Whether to show the product column.
+    /// </summary>
+    [Parameter] public bool ShowProduct { get; set; } = true;
+
+    private static string EditionName(IssuedLicense l) =>
+        l.Product?.Editions.FirstOrDefault(e => e.Code == l.EditionCode)?.Name ?? $"#{l.EditionCode}";
+}

@@ -1,0 +1,91 @@
+@inherits LayoutComponentBase
+
+<a href="#content" class="visually-hidden-focusable skip-link">Skip to main content</a>
+<HeadContent><link rel="icon" type="image/svg+xml" href="images/icon.svg" /></HeadContent>
+
+<div class="page ef-brand">
+    <aside class="navbar navbar-vertical navbar-expand-lg" data-bs-theme="dark">
+        <div class="container-fluid">
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#sidebar-menu"
+                    aria-controls="sidebar-menu" aria-expanded="false" aria-label="Toggle navigation">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="navbar-brand navbar-brand-autodark">
+                <a href="dashboard" class="d-flex align-items-center gap-2 text-reset text-decoration-none" aria-label="EntitleForge Admin, dashboard">
+                    <img src="images/logo-dark.svg" alt="EntitleForge" class="brand-logo" width="116" height="32" />
+                    <span class="brand-tag">Admin</span>
+                </a>
+            </div>
+
+            <nav class="collapse navbar-collapse" id="sidebar-menu" aria-label="Main">
+                <ul class="navbar-nav pt-lg-3">
+                    <li class="nav-section-title">Licensing</li>
+                    <SideLink Href="dashboard" IconName="layout-dashboard" Title="Dashboard" Exact="true" />
+                    <SideLink Href="customers" IconName="users" Title="Customers" />
+                    <SideLink Href="licenses" IconName="license" Title="Licenses" />
+                    <SideLink Href="portal-activity" IconName="history" Title="Portal activity" />
+                    <AuthorizeView Policy="@Policies.IssueLicenses" Context="auth">
+                        <SideLink Href="licenses/new" IconName="circle-plus" Title="Issue license" Exact="true" />
+                    </AuthorizeView>
+
+                    <li class="nav-section-title">Catalog</li>
+                    <SideLink Href="products" IconName="package" Title="Products" />
+
+                    <li class="nav-section-title">Tools</li>
+                    <SideLink Href="verify" IconName="shield-check" Title="Verify a key" />
+
+                    <AuthorizeView Policy="@Policies.ManageUsers" Context="auth">
+                        <li class="nav-section-title">Administration</li>
+                        <SideLink Href="admin/users" IconName="user-cog" Title="Users" />
+                    </AuthorizeView>
+                    <AuthorizeView Policy="@Policies.ManageApiKeys" Context="auth">
+                        <SideLink Href="admin/api-keys" IconName="api" Title="API keys" />
+                    </AuthorizeView>
+                </ul>
+            </nav>
+
+            <AuthorizeView>
+                <div class="navbar-footer">
+                    <ul class="navbar-nav">
+                        <li class="nav-item dropup">
+                            <a href="#" class="nav-link" data-bs-toggle="dropdown" aria-label="Open user menu" role="button" aria-expanded="false">
+                                <span class="avatar avatar-sm">@Initials(context.User.Identity?.Name)</span>
+                                <span class="nav-link-title ms-2">
+                                    @context.User.Identity?.Name
+                                    <span class="d-block small text-secondary">@string.Join(", ", Roles.All.Where(context.User.IsInRole))</span>
+                                </span>
+                            </a>
+                            <div class="dropdown-menu">
+                                <a class="dropdown-item" href="Account/Password"><Icon Name="lock" Class="dropdown-item-icon" /> Change password</a>
+                                <div class="dropdown-divider"></div>
+                                <form action="Account/Logout" method="post">
+                                    <AntiforgeryToken />
+                                    <button type="submit" class="dropdown-item"><Icon Name="logout" Class="dropdown-item-icon" /> Sign out</button>
+                                </form>
+                            </div>
+                        </li>
+                    </ul>
+                </div>
+            </AuthorizeView>
+        </div>
+    </aside>
+
+    <div class="page-wrapper">
+        <main id="content" class="d-flex flex-column flex-fill">
+            <div class="container-xl pb-5">
+                @Body
+            </div>
+        </main>
+    </div>
+</div>
+
+<div id="blazor-error-ui" data-nosnippet>
+    An unhandled error has occurred.
+    <a href="." class="reload">Reload</a>
+    <span class="dismiss">🗙</span>
+</div>
+
+@code {
+    private static string Initials(string? name) =>
+        string.IsNullOrWhiteSpace(name) ? "?" : new string(name.Split(['.', ' ', '-', '_', '@'], StringSplitOptions.RemoveEmptyEntries).Take(2).Select(p => char.ToUpperInvariant(p[0])).ToArray());
+}

@@ -1,0 +1,132 @@
+@page "/verify"
+@inject ProductService ProductSvc
+@inject IDbContextFactory<AdminDbContext> DbFactory
+
+<PageTitle>Verify a key · EntitleForge Admin</PageTitle>
+
+<PageHeader Title="Verify a key">
+    <Pretitle>Tools</Pretitle>
+    <Subtitle>Paste a key for any product to see which product it belongs to, decode it and check its signature, for example when supporting a customer.</Subtitle>
+</PageHeader>
+
+<div class="card mb-3">
+    <div class="card-body">
+        <label class="form-label" for="v-key">License key</label>
+        <textarea id="v-key" class="form-control key-box mb-3" rows="4" placeholder="XXXXX-XXXXX-…" @bind="_key"></textarea>
+        <label class="form-label" for="v-machine">Machine ID to check against (optional)</label>
+        <div class="row g-2">
+            <div class="col-md-6">
+                <div class="input-icon">
+                    <span class="input-icon-addon"><Icon Name="device-desktop" /></span>
+                    <input id="v-machine" class="form-control font-monospace" placeholder="XXXX-XXXX-XXXX-XXXX" @bind="_machine" />
+                </div>
+            </div>
+            <div class="col-auto"><button class="btn btn-primary" @onclick="VerifyAsync"><Icon Name="shield-check" /> Verify</button></div>
+        </div>
+    </div>
+</div>
+
+@if (_result is { } r)
+{
+    <div class="card">
+        <div class="card-header"><h3 class="card-title">Result</h3></div>
+        <div class="card-body">
+            @if (_product is null && _decoded is not null)
+            {
+                <div class="alert alert-danger"><div class="alert-icon"><Icon Name="circle-x" Class="alert-icon" /></div><div>Unknown product #@_decoded.ProductId. This key wasn't issued by this admin tool.</div></div>
+            }
+            else
+            {
+                <div class="alert @(r.IsValid ? "alert-success" : "alert-danger")">
+                    <div class="alert-icon"><Icon Name="@(r.IsValid ? "circle-check" : "circle-x")" Class="alert-icon" /></div>
+                    <div><h4 class="alert-heading">@r.Status</h4><div class="alert-description">@r.Message</div></div>
+                </div>
+            }
+
+            @if (r.License is { } l && _product is not null)
+            {
+                <div class="datagrid">
+                    <div class="datagrid-item"><div class="datagrid-title">Product</div><div class="datagrid-content"><a href="products/@_product.Id">@_product.Name</a> (#@_product.Id)</div></div>
+                    <div class="datagrid-item">
+                        <div class="datagrid-title">License ID</div>
+                        <div class="datagrid-content">
+                            <code>@l.LicenseId</code>
+                            @if (_record is not null) { <a href="licenses/@l.LicenseId" class="ms-1">open record</a> } else { <span class="badge bg-warning-lt ms-1">not in database</span> }
+                        </div>
+                    </div>
+                    <div class="datagrid-item"><div class="datagrid-title">Licensed to</div><div class="datagrid-content">@l.CustomerName</div></div>
+                    <div class="datagrid-item"><div class="datagrid-title">Edition</div><div class="datagrid-content">@(_product.Editions.FirstOrDefault(e => e.Code == l.Edition)?.Name ?? $"#{l.Edition}")</div></div>
+                    <div class="datagrid-item"><div class="datagrid-title">Features</div><div class="datagrid-content">@ProductService.DescribeFeatures(l.Features, _product.Features)</div></div>
+                    <div class="datagrid-item"><div class="datagrid-title">Machine</div><div class="datagrid-content"><code>@(l.MachineId?.ToString() ?? "Any machine")</code></div></div>
+                    @if (l.IsOfflineOnly)
+                    {
+                        <div class="datagrid-item"><div class="datagrid-title">Online check</div><div class="datagrid-content"><span class="badge bg-azure-lt">Offline only</span></div></div>
+                    }
+                    <div class="datagrid-item"><div class="datagrid-title">Issued</div><div class="datagrid-content">@l.IssuedUtc.ToString("yyyy-MM-dd HH:mm 'UTC'")</div></div>
+                    <div class="datagrid-item"><div class="datagrid-title">Expires</div><div class="datagrid-content">@(l.ExpiresUtc?.ToString("yyyy-MM-dd HH:mm 'UTC'") ?? "Never")</div></div>
+                    <div class="datagrid-item">
+                        <div class="datagrid-title">Signing key</div>
+                        <div class="datagrid-content">
+                            #@l.KeyId
+                            @if (_product.SigningKeys.FirstOrDefault(k => k.Id == l.KeyId) is { IsTrusted: false })
+                            {
+                                <span class="badge bg-warning-lt ms-1">no longer trusted by new builds</span>
+                            }
+                        </div>
+                    </div>
+                    @if (_record?.RevokedUtc is not null)
+                    {
+                        <div class="datagrid-item"><div class="datagrid-title">Revoked</div><div class="datagrid-content"><span class="badge bg-danger-lt">Revoked</span> @_record.RevokedReason</div></div>
+                    }
+                </div>
+            }
+            @if (!_machineParsed)
+            {
+                <p class="text-danger mt-3 mb-0">The machine id entered is not valid. The binding was not checked.</p>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    private string? _key, _machine;
+    private LicenseValidationResult? _result;
+    private LicenseData? _decoded;
+    private Product? _product;
+    private IssuedLicense? _record;
+    private bool _machineParsed = true;
+
+    private async Task VerifyAsync()
+    {
+        _record = null; _product = null; _decoded = null;
+        MachineId? machine = null;
+        _machineParsed = string.IsNullOrWhiteSpace(_machine) || MachineId.TryParse(_machine, out machine);
+
+        // The product id inside the key (not yet trusted) says which product's keys to check the signature against.
+        if (!LicenseKeyCodec.TryDecode(_key, out var decoded) || decoded is null)
+        {
+            _result = new LicenseValidationResult(string.IsNullOrWhiteSpace(_key) ? LicenseStatus.NotActivated : LicenseStatus.Malformed, null);
+            return;
+        }
+        _decoded = decoded.License;
+        _product = await ProductSvc.GetAsync(decoded.License.ProductId);
+        if (_product is null)
+        {
+            _result = new LicenseValidationResult(LicenseStatus.WrongProduct, null);
+            return;
+        }
+
+        var validator = new LicenseValidator(_product.Id, _product.SigningKeys.ToDictionary(k => k.Id, k => k.PublicKey));
+        _result = validator.Validate(_key, machine, DateTimeOffset.UtcNow);
+
+        // With no machine id entered, report a machine-bound key on its own merits, not as "wrong machine".
+        if (_result.Status == LicenseStatus.WrongMachine && machine is null && _result.License is { } bound)
+            _result = validator.Validate(_key, bound.MachineId, DateTimeOffset.UtcNow);
+
+        if (_result.License is { } l)
+        {
+            await using var db = await DbFactory.CreateDbContextAsync();
+            _record = await db.Licenses.AsNoTracking().SingleOrDefaultAsync(x => x.Id == l.LicenseId);
+        }
+    }
+}

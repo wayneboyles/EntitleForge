@@ -1,0 +1,93 @@
+@page "/customers"
+@inject IDbContextFactory<AdminDbContext> DbFactory
+@inject NavigationManager Nav
+@inject CurrentUser Me
+
+<PageTitle>Customers · EntitleForge Admin</PageTitle>
+
+<PageHeader Title="Customers">
+    <Pretitle>Licensing</Pretitle>
+</PageHeader>
+
+<AuthorizeView Policy="@Policies.IssueLicenses" Context="auth">
+<div class="card mb-3">
+    <div class="card-header"><h3 class="card-title">Add customer</h3></div>
+    <div class="card-body">
+        <EditForm Model="_new" OnValidSubmit="AddAsync" FormName="add-customer">
+            <DataAnnotationsValidator />
+            <div class="row g-2">
+                <div class="col-md-5"><InputText class="form-control" @bind-Value="_new.Name" placeholder="Name (as shown in the app)" aria-label="Name" /></div>
+                <div class="col-md-5"><InputText class="form-control" @bind-Value="_new.Email" placeholder="Email (optional)" aria-label="Email" /></div>
+                <div class="col-md-2"><button class="btn btn-primary w-100" type="submit"><Icon Name="plus" /> Add</button></div>
+            </div>
+            <ValidationSummary class="text-danger small mt-2 mb-0" />
+        </EditForm>
+    </div>
+</div>
+</AuthorizeView>
+
+<div class="card">
+    <div class="card-header">
+        <h3 class="card-title">All customers</h3>
+        <div class="card-actions">
+            <div class="input-icon">
+                <span class="input-icon-addon"><Icon Name="search" /></span>
+                <input class="form-control" placeholder="Search…" aria-label="Search customers" @bind="_search" @bind:event="oninput" />
+            </div>
+        </div>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-vcenter card-table">
+            <thead><tr><th>Name</th><th>Email</th><th class="text-end">Licenses</th><th class="text-end">Active</th><th>Created</th></tr></thead>
+            <tbody>
+                @foreach (var c in Filtered)
+                {
+                    <tr>
+                        <td><a href="customers/@c.Id">@c.Name</a></td>
+                        <td class="text-secondary">@c.Email</td>
+                        <td class="text-end">@c.Total</td>
+                        <td class="text-end">@c.Active</td>
+                        <td class="text-secondary">@c.CreatedUtc.ToLocalTime().ToString("yyyy-MM-dd")</td>
+                    </tr>
+                }
+                @if (!Filtered.Any())
+                {
+                    <tr><td colspan="5" class="text-secondary text-center py-4">@(_rows.Count == 0 ? "No customers yet." : "No customers match.")</td></tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@code {
+    private sealed record Row(int Id, string Name, string? Email, int Total, int Active, DateTime CreatedUtc);
+
+    private Customer _new = new();
+    private List<Row> _rows = [];
+    private string _search = "";
+
+    private IEnumerable<Row> Filtered => string.IsNullOrWhiteSpace(_search) ? _rows
+        : _rows.Where(r => r.Name.Contains(_search, StringComparison.OrdinalIgnoreCase)
+                        || (r.Email?.Contains(_search, StringComparison.OrdinalIgnoreCase) ?? false));
+
+    protected override async Task OnInitializedAsync()
+    {
+        var now = DateTime.UtcNow;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _rows = await db.Customers.AsNoTracking().OrderBy(c => c.Name)
+            .Select(c => new Row(c.Id, c.Name, c.Email, c.Licenses.Count,
+                c.Licenses.Count(l => l.RevokedUtc == null && (l.ExpiresUtc == null || l.ExpiresUtc > now)), c.CreatedUtc))
+            .ToListAsync();
+    }
+
+    private async Task AddAsync()
+    {
+        await Me.RequireAsync(Policies.IssueLicenses);
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _new.Name = _new.Name.Trim();
+        _new.Email = string.IsNullOrWhiteSpace(_new.Email) ? null : _new.Email.Trim();
+        db.Customers.Add(_new);
+        await db.SaveChangesAsync();
+        Nav.NavigateTo($"customers/{_new.Id}");
+    }
+}

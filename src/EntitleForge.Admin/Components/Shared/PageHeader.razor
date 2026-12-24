@@ -1,0 +1,39 @@
+@* Tabler page header: an optional pretitle (often a back link), the page's h1, and action buttons on the right. *@
+<div class="page-header d-print-none mb-3">
+    <div class="row g-2 align-items-center">
+        <div class="col">
+            @if (Pretitle is not null) { <div class="page-pretitle">@Pretitle</div> }
+            <h1 class="page-title">@Title @TitleExtra</h1>
+            @if (Subtitle is not null) { <div class="text-secondary mt-1">@Subtitle</div> }
+        </div>
+        @if (ChildContent is not null)
+        {
+            <div class="col-auto ms-auto d-print-none">
+                <div class="btn-list">@ChildContent</div>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    /// <summary>
+    /// The page title.
+    /// </summary>
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    /// <summary>
+    /// Small text above the title.
+    /// </summary>
+    [Parameter] public RenderFragment? Pretitle { get; set; }
+    /// <summary>
+    /// Content shown next to the title, such as a badge.
+    /// </summary>
+    [Parameter] public RenderFragment? TitleExtra { get; set; }
+    /// <summary>
+    /// Text below the title.
+    /// </summary>
+    [Parameter] public RenderFragment? Subtitle { get; set; }
+    /// <summary>
+    /// Action buttons.
+    /// </summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

@@ -1,0 +1,158 @@
+@page "/portal/sign-in"
+@attribute [AllowAnonymous]
+@attribute [EnableRateLimiting(PortalDefaults.RateLimitPolicy)]
+@inject PortalSignInQueue Queue
+@inject PortalSignInService SignInService
+@inject IOptions<PortalOptions> Options
+@inject NavigationManager Nav
+@inject PortalActivityLog Activity
+@inject ILogger<SignIn> Logger
+
+<PageTitle>Sign in · @Options.Value.Title</PageTitle>
+
+<div class="page-body">
+    <div class="container container-tight py-4">
+        <div class="card card-md">
+            <div class="card-body">
+                @if (_codeSent)
+                {
+                    <div class="text-center mb-3"><span class="avatar avatar-lg bg-primary-lt"><Icon Name="mail" Class="icon-lg" /></span></div>
+                    <h1 class="h2 text-center mb-2">Check your email</h1>
+                    <p class="text-secondary text-center mb-4">
+                        If <strong>@VerifyInput!.Email</strong> is the address on your licenses, we've sent it a 6-digit code.
+                        It expires in @Options.Value.CodeLifetimeMinutes minutes.
+                    </p>
+
+                    @if (_error is not null)
+                    {
+                        <div class="alert alert-danger" role="alert">
+                            <div class="alert-icon"><Icon Name="alert-circle" Class="alert-icon" /></div>
+                            <div>@_error</div>
+                        </div>
+                    }
+
+                    <EditForm Model="VerifyInput!" method="post" OnValidSubmit="VerifyAsync" FormName="verify">
+                        <DataAnnotationsValidator />
+                        <InputText type="hidden" @bind-Value="VerifyInput!.Email" />
+                        <div class="mb-3">
+                            <label class="form-label" for="code">Code</label>
+                            <InputText id="code" class="form-control form-control-lg text-center font-monospace" @bind-Value="VerifyInput!.Code"
+                                       inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="000000" autofocus />
+                            <ValidationMessage For="() => VerifyInput!.Code" />
+                        </div>
+                        <div class="form-footer">
+                            <button class="btn btn-primary w-100" type="submit">Sign in</button>
+                        </div>
+                    </EditForm>
+                    <p class="text-center text-secondary small mt-3 mb-0">
+                        No email? Check your spam folder, or <a href="portal/sign-in">try again</a>. Only the newest code works.
+                    </p>
+                }
+                else
+                {
+                    <h1 class="h2 text-center mb-2">Get your licenses</h1>
+                    <p class="text-secondary text-center mb-4">
+                        Enter the email address your licenses were issued to. We'll email you a code to sign in; there's no password.
+                    </p>
+                    @if (_error is not null)
+                    {
+                        <div class="alert alert-danger" role="alert">@_error</div>
+                    }
+                    <EditForm Model="RequestInput!" method="post" OnValidSubmit="RequestCode" FormName="request">
+                        <DataAnnotationsValidator />
+                        <div class="mb-3">
+                            <label class="form-label" for="email">Email address</label>
+                            <div class="input-icon">
+                                <span class="input-icon-addon"><Icon Name="mail" /></span>
+                                <InputText id="email" type="email" class="form-control" @bind-Value="RequestInput!.Email" autocomplete="email" autofocus />
+                            </div>
+                            <ValidationMessage For="() => RequestInput!.Email" />
+                        </div>
+                        <div class="form-footer">
+                            <button class="btn btn-primary w-100" type="submit"><Icon Name="mail" /> Email me a code</button>
+                        </div>
+                    </EditForm>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    [CascadingParameter] private HttpContext HttpContext { get; set; } = default!;
+    [SupplyParameterFromForm(FormName = "request")] private RequestModel? RequestInput { get; set; }
+    [SupplyParameterFromForm(FormName = "verify")] private VerifyModel? VerifyInput { get; set; }
+
+    private bool _codeSent;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        RequestInput ??= new();
+        if (VerifyInput is not null) _codeSent = true; // posting a code: stay on the code step
+        VerifyInput ??= new();
+
+        if (HttpMethods.IsGet(HttpContext.Request.Method) && (await HttpContext.AuthenticateAsync(PortalDefaults.Scheme)).Succeeded)
+            Nav.NavigateTo("portal");
+    }
+
+    private void RequestCode()
+    {
+        // Every valid address gets the same page, at the same speed: whether a code is sent is decided in the background.
+        if (PortalSignInService.NormalizeEmail(RequestInput!.Email) is not { } email)
+        {
+            _error = "Enter a valid email address.";
+            return;
+        }
+        var from = HttpContext.Connection.RemoteIpAddress?.ToString();
+        var baseUrl = Options.Value.PublicUrl is { Length: > 0 } configured
+            ? configured
+            : $"{HttpContext.Request.Scheme}://{HttpContext.Request.Host}{HttpContext.Request.PathBase}";
+        if (!Queue.TryEnqueue(new PortalSignInRequest(email, from, baseUrl)))
+            Logger.LogWarning("Customer portal sign-in queue is full; request from {From} dropped", from);
+
+        _codeSent = true;
+        VerifyInput = new VerifyModel { Email = email };
+    }
+
+    private async Task VerifyAsync()
+    {
+        var email = PortalSignInService.NormalizeEmail(VerifyInput!.Email);
+        if (email is not null && await SignInService.VerifyCodeAsync(email, VerifyInput.Code, HttpContext))
+        {
+            await HttpContext.SignInAsync(PortalDefaults.Scheme, PortalSignInService.CreatePrincipal(email));
+            await Activity.RecordAsync(PortalActivityKind.SignedIn, email, HttpContext, detail: "With the emailed code");
+            Logger.LogInformation("Customer signed in to the portal with a code");
+            Nav.NavigateTo("portal");
+            return;
+        }
+        _error = "That code is wrong or has expired. Use the code from the newest email, or try again for a new one.";
+        VerifyInput.Code = "";
+    }
+
+    private sealed class RequestModel
+    {
+        /// <summary>
+        /// The customer's email address.
+        /// </summary>
+        [Required(ErrorMessage = "Enter your email address.")]
+        [RegularExpression(@"^\s*[^@\s]+@[^@\s]+\.[^@\s]+\s*$", ErrorMessage = "Enter a valid email address.")]
+        [MaxLength(200)]
+        public string Email { get; set; } = "";
+    }
+
+    private sealed class VerifyModel
+    {
+        /// <summary>
+        /// The customer's email address.
+        /// </summary>
+        public string Email { get; set; } = "";
+
+        /// <summary>
+        /// The emailed sign-in code.
+        /// </summary>
+        [Required(ErrorMessage = "Enter the code from the email.")]
+        [RegularExpression(@"^\s*\d{3}\s?\d{3}\s*$", ErrorMessage = "The code is 6 digits.")]
+        public string Code { get; set; } = "";
+    }
+}

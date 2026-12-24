@@ -1,0 +1,271 @@
+@page "/licenses/new"
+@attribute [Authorize(Policy = Policies.IssueLicenses)]
+@inject CurrentUser Me
+@inject IDbContextFactory<AdminDbContext> DbFactory
+@inject ProductService ProductSvc
+@inject LicenseIssuer Issuer
+@inject NavigationManager Nav
+
+<PageTitle>Issue license · EntitleForge Admin</PageTitle>
+
+<PageHeader Title="Issue license">
+    <Pretitle>Licensing</Pretitle>
+</PageHeader>
+
+<div class="card">
+    <div class="card-body">
+        <div class="mb-3 row">
+            <label class="col-md-3 col-form-label required" for="i-product">Product</label>
+            <div class="col">
+                <select id="i-product" class="form-select" @bind="SelectedProductId">
+                    <option value="0">— choose —</option>
+                    @foreach (var p in _products) { <option value="@p.Id">@p.Name</option> }
+                </select>
+            </div>
+        </div>
+
+        <div class="mb-3 row">
+            <label class="col-md-3 col-form-label required" for="i-customer">Customer</label>
+            <div class="col">
+                <select id="i-customer" class="form-select" @bind="_request.CustomerId">
+                    <option value="0">— choose —</option>
+                    @foreach (var c in _customers) { <option value="@c.Id">@c.Name</option> }
+                </select>
+                <small class="form-hint"><a href="customers">Add a new customer</a></small>
+            </div>
+        </div>
+
+        @if (_product is not null)
+        {
+            <div class="mb-3 row">
+                <label class="col-md-3 col-form-label" for="i-edition">Edition</label>
+                <div class="col">
+                    <select id="i-edition" class="form-select" @bind="SelectedEdition">
+                        @foreach (var e in _product.Editions.Where(e => !e.IsRetired))
+                        {
+                            <option value="@e.Code">@e.Name — @ProductService.DescribeFeatures(e.EffectiveMask, _product.Features)</option>
+                        }
+                    </select>
+                </div>
+            </div>
+
+            <div class="mb-3 row">
+                <span class="col-md-3 col-form-label">Features</span>
+                <div class="col pt-md-2">
+                    <label class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" @bind="Customize" />
+                        <span class="form-check-label">Customize for this customer</span>
+                    </label>
+                    @if (_customize) { <FeaturePicker Features="_product.Features" @bind-Mask="_customMask" /> }
+                </div>
+            </div>
+        }
+
+        <div class="mb-3 row">
+            <span class="col-md-3 col-form-label">Works on</span>
+            <div class="col pt-md-2">
+                @foreach (var (value, label, hint) in BindingChoices)
+                {
+                    <label class="form-check">
+                        <input class="form-check-input" type="radio" name="binding" checked="@(_binding == value)" @onchange="() => _binding = value" />
+                        <span class="form-check-label">@label</span>
+                        <span class="form-check-description">@hint</span>
+                    </label>
+                }
+                @if (_binding == Binding.Customer && string.IsNullOrWhiteSpace(_customers.FirstOrDefault(c => c.Id == _request.CustomerId)?.Email))
+                {
+                    <small class="form-hint text-warning"><Icon Name="alert-triangle" Class="icon-sm" /> This customer has no email address, so they can't sign in to the portal to register the machine.</small>
+                }
+            </div>
+        </div>
+
+        @if (_binding == Binding.Machine)
+        {
+            <div class="mb-3 row">
+                <label class="col-md-3 col-form-label required" for="i-machine">Machine ID</label>
+                <div class="col">
+                    <div class="input-icon">
+                        <span class="input-icon-addon"><Icon Name="device-desktop" /></span>
+                        <input id="i-machine" class="form-control font-monospace" placeholder="XXXX-XXXX-XXXX-XXXX" @bind="_request.MachineId" @bind:event="oninput" />
+                    </div>
+                    <small class="form-hint">Shown on the License page of the customer's installation <em>of this product</em>. Each product shows a different ID.</small>
+                </div>
+            </div>
+        }
+
+        <div class="mb-3 row">
+            <label class="col-md-3 col-form-label" for="i-expiry">Expires</label>
+            <div class="col">
+                <div class="row g-2">
+                    <div class="col-sm-6">
+                        <select id="i-expiry" class="form-select" @bind="_expiryPreset">
+                            <option value="never">Never (perpetual)</option>
+                            <option value="30">30 days (trial)</option>
+                            <option value="365">1 year</option>
+                            <option value="custom">Pick a date…</option>
+                        </select>
+                    </div>
+                    @if (_expiryPreset == "custom")
+                    {
+                        <div class="col-sm-6"><input class="form-control" type="date" aria-label="Expiry date" @bind="_customDate" /></div>
+                    }
+                </div>
+            </div>
+        </div>
+
+        @if (_product is { OnlineCheckEnabled: true })
+        {
+            <div class="mb-3 row">
+                <span class="col-md-3 col-form-label">Online check</span>
+                <div class="col pt-md-2">
+                    <label class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" @bind="_request.OfflineOnly" />
+                        <span class="form-check-label">Offline only</span>
+                        <span class="form-check-description">
+                            Never checked online, for a customer without internet access. @_product.Name otherwise confirms licenses every
+                            @_product.OnlineCheckIntervalHours hours and locks after @_product.OnlineCheckGraceDays days offline.
+                            Revoking an offline-only license has no effect where it is installed.
+                        </span>
+                    </label>
+                </div>
+            </div>
+        }
+
+        <div class="mb-3 row">
+            <label class="col-md-3 col-form-label" for="i-notes">Internal notes</label>
+            <div class="col"><textarea id="i-notes" class="form-control" rows="2" @bind="_request.Notes"></textarea></div>
+        </div>
+
+        @if (_error is not null)
+        {
+            <div class="alert alert-danger" role="alert">
+                <div class="alert-icon"><Icon Name="alert-circle" Class="alert-icon" /></div>
+                <div>@_error</div>
+            </div>
+        }
+    </div>
+    <div class="card-footer text-end">
+        <button class="btn btn-primary" disabled="@(_busy || _product is null || _request.CustomerId == 0)" @onclick="IssueAsync">
+            @if (_busy) { <span class="spinner-border spinner-border-sm me-2" role="status"></span> } else { <Icon Name="key" /> }
+            Issue and sign
+        </button>
+    </div>
+</div>
+
+@code {
+    /// <summary>
+    /// The customer to preselect, from the query string.
+    /// </summary>
+    [SupplyParameterFromQuery] public int? CustomerId { get; set; }
+    /// <summary>
+    /// The product to preselect, from the query string.
+    /// </summary>
+    [SupplyParameterFromQuery] public int? ProductId { get; set; }
+    /// <summary>
+    /// "1" when replacing an offline-only license, so the replacement is offline only too.
+    /// </summary>
+    [SupplyParameterFromQuery(Name = "offlineOnly")] public string? OfflineOnlyFlag { get; set; }
+
+    private readonly IssueLicenseRequest _request = new();
+    private List<Product> _products = [];
+    private List<Customer> _customers = [];
+    private Product? _product;
+    private Binding _binding = Binding.Machine;
+    private bool _busy, _customize;
+    private ulong _customMask;
+    private string _expiryPreset = "never";
+    private DateOnly? _customDate = DateOnly.FromDateTime(DateTime.Today.AddYears(1));
+    private string? _error;
+
+    private enum Binding { Machine, Customer, Any }
+
+    private static readonly (Binding, string, string)[] BindingChoices =
+    [
+        (Binding.Machine, "One machine: I have its Machine ID", "Recommended. The key only works on that machine."),
+        (Binding.Customer, "One machine: the customer registers it", "No key yet. The customer enters the Machine ID in the customer portal and gets a key for that machine."),
+        (Binding.Any, "Any machine", "The key works wherever it is installed."),
+    ];
+
+    private ushort SelectedProductId
+    {
+        get => _product?.Id ?? 0;
+        set => SelectProduct(value);
+    }
+
+    private byte SelectedEdition
+    {
+        get => _request.EditionCode;
+        set { _request.EditionCode = value; ResetCustomMask(); }
+    }
+
+    private bool Customize
+    {
+        get => _customize;
+        set { _customize = value; ResetCustomMask(); }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        _products = await ProductSvc.GetAllAsync(includeArchived: false);
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _customers = await db.Customers.AsNoTracking().OrderBy(c => c.Name).ToListAsync();
+
+        if (CustomerId is { } cid && _customers.Any(c => c.Id == cid)) _request.CustomerId = cid;
+        _request.OfflineOnly = OfflineOnlyFlag is "1" or "true";
+        if (ProductId is { } pid) SelectProduct((ushort)pid);
+        else if (_products.Count == 1) SelectProduct(_products[0].Id);
+    }
+
+    private void SelectProduct(ushort id)
+    {
+        _product = _products.FirstOrDefault(p => p.Id == id);
+        _request.ProductId = _product?.Id ?? 0;
+        _request.EditionCode = _product?.Editions.Where(e => !e.IsRetired).Select(e => e.Code).FirstOrDefault() ?? 0;
+        _customize = false;
+        ResetCustomMask();
+    }
+
+    /// <summary>
+    /// Starts the custom selection from the chosen edition's features.
+    /// </summary>
+    private void ResetCustomMask()
+    {
+        var edition = _product?.Editions.FirstOrDefault(e => e.Code == _request.EditionCode);
+        var offered = _product?.Features.Where(f => !f.IsRetired).Aggregate(0UL, (m, f) => m | f.Mask) ?? 0;
+        _customMask = edition is null ? 0 : edition.EffectiveMask & offered;
+    }
+
+    private async Task IssueAsync()
+    {
+        _error = null;
+        _busy = true;
+        try
+        {
+            _request.CustomerRegistersMachine = _binding == Binding.Customer;
+            if (_binding != Binding.Machine) _request.MachineId = null;
+            else if (string.IsNullOrWhiteSpace(_request.MachineId)) { _error = "Enter the machine id, or choose another option under \"Works on\"."; return; }
+
+            _request.CustomFeatures = _customize ? _customMask : null;
+
+            // Expiry is the end of the chosen day, UTC.
+            _request.ExpiresUtc = _expiryPreset switch
+            {
+                "never" => null,
+                "custom" when _customDate is { } d => d.ToDateTime(new TimeOnly(23, 59, 59), DateTimeKind.Utc),
+                "custom" => throw new ArgumentException("Pick an expiry date."),
+                var days => DateTime.UtcNow.Date.AddDays(int.Parse(days)).AddDays(1).AddSeconds(-1),
+            };
+
+            var issued = await Issuer.IssueAsync(_request, await Me.RequireAsync(Policies.IssueLicenses));
+            Nav.NavigateTo($"licenses/{issued.Id}?new=1");
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or UnauthorizedAccessException)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

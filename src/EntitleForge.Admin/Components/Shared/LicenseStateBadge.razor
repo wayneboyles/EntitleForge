@@ -1,0 +1,16 @@
+@using EntitleForge.Admin.Data.Entities
+@{
+    var state = License.StateAt(DateTime.UtcNow);
+    var awaiting = state == IssuedLicenseState.Active && License.AwaitingMachine;
+}
+<span class="status @(awaiting ? "status-azure" : state switch { IssuedLicenseState.Active => "status-green", IssuedLicenseState.Expired => "status-yellow", _ => "status-red" })"
+      title="@(awaiting ? "No key yet: the customer registers their machine in the customer portal." : null)">
+    <span class="status-dot"></span> @(awaiting ? "Awaiting machine" : state.ToString())
+</span>
+
+@code {
+    /// <summary>
+    /// The license whose state to show.
+    /// </summary>
+    [Parameter, EditorRequired] public IssuedLicense License { get; set; } = null!;
+}

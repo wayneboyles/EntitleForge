@@ -1,0 +1,44 @@
+@* A dashboard tile: coloured icon, a number and a label. A link when Href is set. *@
+<div class="col-sm-6 col-lg-3">
+    @if (Href is null)
+    {
+        <div class="card card-sm">@Body</div>
+    }
+    else
+    {
+        <a class="card card-sm card-link" href="@Href">@Body</a>
+    }
+</div>
+
+@code {
+    /// <summary>
+    /// The Tabler icon to show.
+    /// </summary>
+    [Parameter, EditorRequired] public string IconName { get; set; } = "";
+    /// <summary>
+    /// The icon's background colour: a Tabler colour name.
+    /// </summary>
+    [Parameter] public string Color { get; set; } = "primary";
+    /// <summary>
+    /// The number to show.
+    /// </summary>
+    [Parameter] public int Value { get; set; }
+    /// <summary>
+    /// What the number counts.
+    /// </summary>
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    /// <summary>
+    /// Where the tile links to, or null for no link.
+    /// </summary>
+    [Parameter] public string? Href { get; set; }
+
+    private RenderFragment Body => @<div class="card-body">
+        <div class="row align-items-center">
+            <div class="col-auto"><span class="bg-@Color text-white avatar"><Icon Name="@IconName" /></span></div>
+            <div class="col">
+                <div class="h2 mb-0">@Value</div>
+                <div class="text-secondary">@Label</div>
+            </div>
+        </div>
+    </div>;
+}

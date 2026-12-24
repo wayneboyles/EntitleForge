@@ -1,0 +1,24 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+      <Title>EntitleForge</Title>         
+    </PropertyGroup>
+
+    <ItemGroup>
+      <Folder Include="Checks\" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Microsoft.Extensions.Http" Version="11.0.1" />
+        <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="11.0.1" />
+        <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="11.0.1" />
+    </ItemGroup>
+
+    <ItemGroup>
+      <None Update="icon.png">
+        <Pack>True</Pack>
+        <PackagePath>/</PackagePath>
+      </None>
+    </ItemGroup>
+
+</Project>

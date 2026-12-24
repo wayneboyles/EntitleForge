@@ -1,0 +1,144 @@
+@page "/portal"
+@attribute [Authorize(Policy = PortalDefaults.Policy)]
+@attribute [EnableRateLimiting(PortalDefaults.RateLimitPolicy)]
+@inject IDbContextFactory<AdminDbContext> DbFactory
+@inject IOptions<PortalOptions> Options
+
+<PageTitle>Your licenses · @Options.Value.Title</PageTitle>
+
+<div class="page-header d-print-none">
+    <div class="container-xl">
+        <div class="page-pretitle">@_email</div>
+        <h1 class="page-title">Your licenses</h1>
+        <p class="text-secondary mt-1 mb-0">
+            To activate a product, open its <strong>License</strong> page and paste the key, or use the downloaded file.
+        </p>
+    </div>
+</div>
+
+<div class="page-body">
+    <div class="container-xl">
+        @if (_licenses.FirstOrDefault(l => l.Id.ToString("N") == Ready && !l.AwaitingMachine) is { } ready)
+        {
+            <div class="alert alert-success" role="status">
+                <div class="alert-icon"><Icon Name="circle-check" Class="alert-icon" /></div>
+                <div>
+                    <h4 class="alert-heading">Your @ready.Product.Name key is ready</h4>
+                    <div class="alert-description">It works on machine <code>@ready.MachineId</code>. Copy it or download the file below.</div>
+                </div>
+            </div>
+        }
+        @if (_licenses.Count == 0)
+        {
+            <div class="empty">
+                <div class="empty-icon"><Icon Name="certificate" Class="icon-lg" /></div>
+                <p class="empty-title">No licenses for this address</p>
+                <p class="empty-subtitle text-secondary">If you bought a license with a different email address, sign out and use that one.</p>
+            </div>
+        }
+        @foreach (var product in _licenses.GroupBy(l => l.Product.Id).Select(g => g.ToList()))
+        {
+            <h2 class="h3 mt-2 mb-3 d-flex align-items-center gap-2"><Icon Name="package" /> @product[0].Product.Name</h2>
+            <div class="row row-cards mb-4">
+                @foreach (var l in product)
+                {
+                    var state = l.StateAt(_now);
+                    var keyId = $"key-{l.Id:N}";
+                    <div class="col-12" id="license-@l.Id.ToString("N")">
+                        <div class="card">
+                            <div class="card-header">
+                                <div>
+                                    <h3 class="card-title">@EditionName(l) edition</h3>
+                                    <div class="card-subtitle text-secondary small">License @l.Id.ToString("N")[..8] · issued @l.IssuedUtc.ToString("d MMM yyyy")</div>
+                                </div>
+                                <div class="card-actions"><LicenseStateBadge License="l" /></div>
+                            </div>
+                            <div class="card-body">
+                                <div class="datagrid mb-3">
+                                    <div class="datagrid-item">
+                                        <div class="datagrid-title">Expires</div>
+                                        <div class="datagrid-content">@(l.ExpiresUtc is { } e ? e.ToString("d MMM yyyy") : "Never")</div>
+                                    </div>
+                                    <div class="datagrid-item">
+                                        <div class="datagrid-title">Works on</div>
+                                        <div class="datagrid-content">@(l.MachineId is { } m ? $"Machine {m}" : l.AwaitingMachine ? "One machine, not registered yet" : "Any machine")</div>
+                                    </div>
+                                    <div class="datagrid-item">
+                                        <div class="datagrid-title">Includes</div>
+                                        <div class="datagrid-content">@FeatureNames(l)</div>
+                                    </div>
+                                </div>
+
+                                @if (state == IssuedLicenseState.Revoked)
+                                {
+                                    <div class="alert alert-danger mb-0" role="alert">
+                                        This license was cancelled on @l.RevokedUtc!.Value.ToString("d MMM yyyy") and no longer works.
+                                    </div>
+                                }
+                                else if (l.AwaitingMachine)
+                                {
+                                    <FormMappingScope Name="@l.Id.ToString("N")">
+                                        <PortalMachineForm License="l" Email="@_email" ChangesAllowed="Options.Value.MachineChangesAllowed" SupportEmail="@Options.Value.SupportEmail" />
+                                    </FormMappingScope>
+                                }
+                                else
+                                {
+                                    <label class="form-label" for="@keyId">License key</label>
+                                    <textarea id="@keyId" class="form-control font-monospace mb-2" rows="2" readonly>@l.Key</textarea>
+                                    <div class="btn-list">
+                                        <button type="button" class="btn" onclick="navigator.clipboard.writeText(document.getElementById('@keyId').value); this.lastChild.textContent = ' Copied';">
+                                            <Icon Name="copy" /><span> Copy key</span>
+                                        </button>
+                                        <a class="btn btn-primary" href="portal/licenses/@l.Id/download" download data-enhance-nav="false">
+                                            <Icon Name="download" /> Download license file
+                                        </a>
+                                    </div>
+                                    @if (state == IssuedLicenseState.Expired)
+                                    {
+                                        <p class="text-warning small mt-2 mb-0">This license has expired.</p>
+                                    }
+                                    else if (l.CustomerRegistersMachine)
+                                    {
+                                        <FormMappingScope Name="@l.Id.ToString("N")">
+                                            <PortalMachineForm License="l" Email="@_email" ChangesAllowed="Options.Value.MachineChangesAllowed" SupportEmail="@Options.Value.SupportEmail" />
+                                        </FormMappingScope>
+                                    }
+                                }
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    [CascadingParameter] private HttpContext HttpContext { get; set; } = default!;
+    [SupplyParameterFromQuery(Name = "ready")] private string? Ready { get; set; }
+
+    private List<IssuedLicense> _licenses = [];
+    private string _email = "";
+    private readonly DateTime _now = DateTime.UtcNow;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _email = HttpContext.User.FindFirst(PortalDefaults.EmailClaim)!.Value;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _licenses = await PortalSignInService.LicensesFor(db, _email).AsNoTracking()
+            .Include(l => l.Product).ThenInclude(p => p.Editions)
+            .Include(l => l.Product).ThenInclude(p => p.Features)
+            .AsSplitQuery()
+            .OrderBy(l => l.Product.Name).ThenByDescending(l => l.IssuedUtc)
+            .ToListAsync();
+    }
+
+    private static string EditionName(IssuedLicense l) =>
+        l.Product.Editions.FirstOrDefault(e => e.Code == l.EditionCode)?.Name ?? "Custom";
+
+    private static string FeatureNames(IssuedLicense l)
+    {
+        var names = l.Product.Features.Where(f => !f.IsRetired && (l.Features & f.Mask) != 0).OrderBy(f => f.Name).Select(f => f.Name).ToList();
+        return names.Count == 0 ? "—" : string.Join(", ", names);
+    }
+}

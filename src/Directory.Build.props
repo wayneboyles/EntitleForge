@@ -1,0 +1,13 @@
+<Project>
+
+  <Import Project="$(MSBuildThisFileDirectory)common.props" />
+
+  <!--
+    Class libraries must document their public API (missing XML comments surface as CS1591 warnings).
+    The two web apps (Admin and Public) are excluded.
+  -->
+  <PropertyGroup Condition="'$(MSBuildProjectName)' != 'EntitleForge.Admin' and '$(MSBuildProjectName)' != 'EntitleForge.Public'">
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+
+</Project>

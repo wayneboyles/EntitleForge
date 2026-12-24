@@ -1,0 +1,109 @@
+@inject ProductService ProductSvc
+@inject CurrentUser Me
+
+<div class="card mb-3">
+    <div class="card-header">
+        <h3 class="card-title">Editions</h3>
+        <div class="card-actions">
+            <AuthorizeView Policy="@Policies.ManageCatalog" Context="auth"><button class="btn btn-sm" @onclick="New"><Icon Name="plus" /> Add edition</button></AuthorizeView>
+        </div>
+    </div>
+    <div class="card-body pb-0">
+        <p class="text-secondary small">
+            An edition is a named bundle of features that you pick when issuing a key, e.g. Standard and Pro.
+            "All features" editions also unlock features added later. Fixed editions unlock exactly the features ticked.
+        </p>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-vcenter card-table">
+            <thead><tr><th class="w-1">Code</th><th>Name</th><th>Includes</th><th>Status</th><th class="w-1"></th></tr></thead>
+            <tbody>
+                @foreach (var e in Product.Editions)
+                {
+                    <tr class="@(e.IsRetired ? "opacity-50" : "")">
+                        <td>@e.Code</td>
+                        <td>@e.Name</td>
+                        <td class="text-secondary">@ProductService.DescribeFeatures(e.EffectiveMask, Product.Features)</td>
+                        <td>@if (e.IsRetired) { <span class="badge bg-secondary-lt">retired</span> } else { <span class="badge bg-success-lt">offered</span> }</td>
+                        <td><AuthorizeView Policy="@Policies.ManageCatalog" Context="auth"><button class="btn btn-sm" @onclick="() => Edit(e)"><Icon Name="pencil" /> Edit</button></AuthorizeView></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@if (_editing is { } ed)
+{
+    <div class="card">
+        <div class="card-header"><h3 class="card-title">@(ed.Code == 0 ? "New edition" : $"Edit {ed.Name}")</h3></div>
+        <div class="card-body">
+            <div class="mb-3 row">
+                <label class="col-md-3 col-form-label required" for="e-name">Name</label>
+                <div class="col"><input id="e-name" class="form-control" @bind="ed.Name" placeholder="e.g. Standard" /></div>
+            </div>
+            <div class="mb-3 row">
+                <span class="col-md-3 col-form-label">Includes</span>
+                <div class="col pt-md-2">
+                    <label class="form-check">
+                        <input class="form-check-input" type="radio" name="scope" checked="@ed.IncludesAllFeatures" @onchange="() => ed.IncludesAllFeatures = true" />
+                        <span class="form-check-label">All features, including future ones</span>
+                    </label>
+                    <label class="form-check">
+                        <input class="form-check-input" type="radio" name="scope" checked="@(!ed.IncludesAllFeatures)" @onchange="() => ed.IncludesAllFeatures = false" />
+                        <span class="form-check-label">Only these features:</span>
+                    </label>
+                    @if (!ed.IncludesAllFeatures) { <div class="ms-4"><FeaturePicker Features="Product.Features" @bind-Mask="ed.FeatureMask" /></div> }
+                </div>
+            </div>
+            <div class="row">
+                <span class="col-md-3 col-form-label">Retired</span>
+                <div class="col pt-md-2">
+                    <label class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" @bind="ed.IsRetired" />
+                        <span class="form-check-label">No longer offered (keys already issued keep working)</span>
+                    </label>
+                </div>
+            </div>
+            @if (_error is not null) { <div class="alert alert-danger mt-3 mb-0">@_error</div> }
+        </div>
+        <div class="card-footer text-end">
+            <button class="btn btn-link" @onclick="() => _editing = null">Cancel</button>
+            <button class="btn btn-primary" @onclick="SaveAsync">Save</button>
+        </div>
+    </div>
+}
+
+@code {
+    /// <summary>
+    /// The product, with its features and editions loaded.
+    /// </summary>
+    [Parameter, EditorRequired] public Product Product { get; set; } = null!;
+    /// <summary>
+    /// Raised after a change, so the page reloads the product.
+    /// </summary>
+    [Parameter] public EventCallback Changed { get; set; }
+
+    private ProductEdition? _editing;
+    private string? _error;
+
+    private void New() { _error = null; _editing = new ProductEdition { ProductId = Product.Id }; }
+
+    private void Edit(ProductEdition e)
+    {
+        _error = null;
+        _editing = new ProductEdition { ProductId = e.ProductId, Code = e.Code, Name = e.Name, IncludesAllFeatures = e.IncludesAllFeatures, FeatureMask = e.FeatureMask, IsRetired = e.IsRetired };
+    }
+
+    private async Task SaveAsync()
+    {
+        try
+        {
+            await Me.RequireAsync(Policies.ManageCatalog);
+            await ProductSvc.SaveEditionAsync(_editing!);
+            _editing = null; _error = null;
+            await Changed.InvokeAsync();
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or UnauthorizedAccessException) { _error = ex.Message; }
+    }
+}

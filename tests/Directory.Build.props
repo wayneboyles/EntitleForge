@@ -1,0 +1,32 @@
+<Project>
+
+  <!-- The same build settings as the projects in src. -->
+  <Import Project="$(MSBuildThisFileDirectory)..\src\common.props" />
+
+  <!--
+    xUnit v3 test projects are executables. xunit.v3.mtp-off keeps them on VSTest, so "dotnet test" and Rider work
+    without a global.json (plain xunit.v3 needs one from the .NET 10 SDK on).
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
+    <PackageReference Include="xunit.v3.mtp-off" Version="4.0.4" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="4.0.2" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <!-- Helpers used by both test projects. Compiled into each, because a test project should not reference another. -->
+  <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)Shared\**\*.cs" LinkBase="Shared" />
+  </ItemGroup>
+
+</Project>

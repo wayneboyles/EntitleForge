@@ -1,0 +1,217 @@
+@page "/admin/users"
+@attribute [Authorize(Policy = Policies.ManageUsers)]
+@inject UserAdminService UserAdmin
+@inject CurrentUser Me
+
+<PageTitle>Users · EntitleForge Admin</PageTitle>
+
+<PageHeader Title="Users">
+    <Pretitle>Administration</Pretitle>
+    <Subtitle>Local accounts that can sign in to EntitleForge Admin. Changes to a user's role, password or status sign out their open sessions within about a minute.</Subtitle>
+</PageHeader>
+
+@if (_message is not null)
+{
+    <div class="alert @(_isError ? "alert-danger" : "alert-success") alert-dismissible" role="alert">
+        <div class="alert-icon"><Icon Name="@(_isError ? "alert-circle" : "check")" Class="alert-icon" /></div>
+        <div>@_message</div>
+        <button type="button" class="btn-close" aria-label="Close" @onclick="() => _message = null"></button>
+    </div>
+}
+
+<div class="card mb-3">
+    <div class="table-responsive">
+        <table class="table table-vcenter card-table">
+            <thead><tr><th>User</th><th>Role</th><th>Status</th><th>Last sign-in</th><th>Created</th><th class="w-1"></th></tr></thead>
+            <tbody>
+                @foreach (var u in _users)
+                {
+                    <tr class="@(u.IsDisabled ? "opacity-50" : "")">
+                        <td>
+                            <div class="d-flex align-items-center">
+                                <span class="avatar avatar-sm me-2">@Initials(u)</span>
+                                <div>
+                                    <div class="fw-bold">@u.UserName @if (u.Id == _myId) { <span class="badge bg-blue-lt ms-1">you</span> }</div>
+                                    @if (u.DisplayName is not null) { <div class="text-secondary small">@u.DisplayName</div> }
+                                </div>
+                            </div>
+                        </td>
+                        <td>@u.Role</td>
+                        <td>
+                            @if (u.IsDisabled) { <span class="status status-secondary"><span class="status-dot"></span> Disabled</span> }
+                            else if (u.LockedOutUntil is { } until) { <span class="status status-yellow" title="Too many failed sign-ins"><span class="status-dot"></span> Locked until @until.ToLocalTime().ToString("HH:mm")</span> }
+                            else { <span class="status status-green"><span class="status-dot"></span> Enabled</span> }
+                        </td>
+                        <td class="text-secondary">@(u.LastSignInUtc?.ToLocalTime().ToString("yyyy-MM-dd HH:mm") ?? "never")</td>
+                        <td class="text-secondary">@u.CreatedUtc.ToLocalTime().ToString("yyyy-MM-dd")</td>
+                        <td><button class="btn btn-sm" @onclick="() => Edit(u)"><Icon Name="pencil" /> Manage</button></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@if (_editing is { } ed)
+{
+    <div class="card mb-3">
+        <div class="card-header">
+            <h3 class="card-title">Manage @ed.UserName</h3>
+            <div class="card-actions"><button class="btn-close" aria-label="Close" @onclick="() => _editing = null"></button></div>
+        </div>
+        <div class="card-body">
+            <h4 class="subheader">Profile</h4>
+            <div class="row g-2 mb-1">
+                <div class="col-md-5">
+                    <label class="form-label" for="u-display">Display name</label>
+                    <input id="u-display" class="form-control" @bind="_editDisplayName" />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="u-role">Role</label>
+                    <select id="u-role" class="form-select" @bind="_editRole">
+                        @foreach (var r in Roles.All) { <option value="@r">@r</option> }
+                    </select>
+                </div>
+                <div class="col-md-3 d-flex align-items-end"><button class="btn btn-primary w-100" @onclick="SaveAsync">Save</button></div>
+            </div>
+            <small class="form-hint mb-4">@Roles.Describe(_editRole)</small>
+
+            <h4 class="subheader">Reset password</h4>
+            <div class="input-group mb-1">
+                <input class="form-control" type="password" autocomplete="new-password" placeholder="New password (at least 12 characters)" aria-label="New password" @bind="_resetPassword" @bind:event="oninput" />
+                <button class="btn" disabled="@((_resetPassword?.Length ?? 0) < 12)" @onclick="ResetPasswordAsync"><Icon Name="key" /> Set password</button>
+            </div>
+            <small class="form-hint mb-4">Tell them the new password in person or over a separate channel, and ask them to change it.</small>
+
+            <h4 class="subheader">Access</h4>
+            <div class="btn-list mb-1">
+                @if (ed.LockedOutUntil is not null) { <button class="btn" @onclick="UnlockAsync"><Icon Name="lock-open" /> Unlock now</button> }
+                @if (ed.Id != _myId)
+                {
+                    @if (ed.IsDisabled) { <button class="btn" @onclick="() => SetDisabledAsync(false)"><Icon Name="user-check" /> Enable</button> }
+                    else { <button class="btn" @onclick="() => SetDisabledAsync(true)"><Icon Name="user-off" /> Disable</button> }
+                    @if (_confirmDelete)
+                    {
+                        <button class="btn btn-danger" @onclick="DeleteAsync"><Icon Name="trash" /> Yes, delete @ed.UserName</button>
+                        <button class="btn" @onclick="() => _confirmDelete = false">Cancel</button>
+                    }
+                    else { <button class="btn btn-outline-danger" @onclick="() => _confirmDelete = true"><Icon Name="trash" /> Delete…</button> }
+                }
+                else { <span class="text-secondary small">You can't disable or delete your own account.</span> }
+            </div>
+            <small class="form-hint">Disabling keeps the account (and its name on licenses it issued) but blocks sign-in. Prefer it to deleting.</small>
+        </div>
+    </div>
+}
+
+<div class="card">
+    <div class="card-header"><h3 class="card-title">Add a user</h3></div>
+    <div class="card-body">
+        <div class="row g-2">
+            <div class="col-md-3"><input class="form-control" placeholder="User name" autocomplete="off" aria-label="User name" @bind="_newUserName" /></div>
+            <div class="col-md-3"><input class="form-control" placeholder="Display name (optional)" aria-label="Display name" @bind="_newDisplayName" /></div>
+            <div class="col-md-3"><input class="form-control" type="password" autocomplete="new-password" placeholder="Initial password (12+ characters)" aria-label="Initial password" @bind="_newPassword" /></div>
+            <div class="col-md-2">
+                <select class="form-select" aria-label="Role" @bind="_newRole">
+                    @foreach (var r in Roles.All) { <option value="@r">@r</option> }
+                </select>
+            </div>
+            <div class="col-md-1"><button class="btn btn-primary w-100" @onclick="CreateAsync" aria-label="Add user"><Icon Name="plus" /></button></div>
+        </div>
+    </div>
+    <div class="card-footer">
+        <dl class="row mb-0 small">
+            @foreach (var r in Roles.All)
+            {
+                <dt class="col-sm-2">@r</dt>
+                <dd class="col-sm-10 text-secondary mb-1">@Roles.Describe(r)</dd>
+            }
+        </dl>
+    </div>
+</div>
+
+@code {
+    private List<UserRow> _users = [];
+    private string? _myId, _message;
+    private bool _isError, _confirmDelete;
+
+    private UserRow? _editing;
+    private string? _editDisplayName, _resetPassword;
+    private string _editRole = Roles.Viewer;
+
+    private string? _newUserName, _newDisplayName, _newPassword;
+    private string _newRole = Roles.Issuer;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _myId = await Me.GetIdAsync();
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _users = await UserAdmin.ListAsync();
+        if (_editing is not null) _editing = _users.FirstOrDefault(u => u.Id == _editing.Id);
+    }
+
+    private static string Initials(UserRow u) =>
+        new string((u.DisplayName ?? u.UserName).Split([' ', '.', '-', '_', '@'], StringSplitOptions.RemoveEmptyEntries).Take(2).Select(p => char.ToUpperInvariant(p[0])).ToArray());
+
+    private void Edit(UserRow u)
+    {
+        _editing = u;
+        _editDisplayName = u.DisplayName;
+        _editRole = Roles.All.Contains(u.Role) ? u.Role : Roles.Viewer;
+        _resetPassword = null;
+        _confirmDelete = false;
+        _message = null;
+    }
+
+    private async Task RunAsync(Func<Task<string>> action)
+    {
+        try { _message = await action(); _isError = false; }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or UnauthorizedAccessException) { _message = ex.Message; _isError = true; }
+        await LoadAsync();
+    }
+
+    private Task CreateAsync() => RunAsync(async () =>
+    {
+        await UserAdmin.CreateAsync(_newUserName ?? "", _newDisplayName, _newPassword ?? "", _newRole);
+        var created = _newUserName;
+        _newUserName = _newDisplayName = _newPassword = null;
+        return $"Added {created}.";
+    });
+
+    private Task SaveAsync() => RunAsync(async () =>
+    {
+        await UserAdmin.UpdateAsync(_editing!.Id, _editDisplayName, _editRole);
+        return $"Saved {_editing.UserName}.";
+    });
+
+    private Task ResetPasswordAsync() => RunAsync(async () =>
+    {
+        await UserAdmin.ResetPasswordAsync(_editing!.Id, _resetPassword ?? "");
+        _resetPassword = null;
+        return $"Set a new password for {_editing.UserName}.";
+    });
+
+    private Task UnlockAsync() => RunAsync(async () =>
+    {
+        await UserAdmin.UnlockAsync(_editing!.Id);
+        return $"Unlocked {_editing.UserName}.";
+    });
+
+    private Task SetDisabledAsync(bool disabled) => RunAsync(async () =>
+    {
+        await UserAdmin.SetDisabledAsync(_editing!.Id, disabled);
+        return disabled ? $"Disabled {_editing.UserName}." : $"Enabled {_editing.UserName}.";
+    });
+
+    private Task DeleteAsync() => RunAsync(async () =>
+    {
+        var name = _editing!.UserName;
+        await UserAdmin.DeleteAsync(_editing.Id);
+        _editing = null;
+        return $"Deleted {name}.";
+    });
+}
