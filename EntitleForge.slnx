@@ -1,7 +1,9 @@
 <Solution>
   <Project Path="src/EntitleForge.Admin/EntitleForge.Admin.csproj" />
-  <Project Path="src/EntitleForge.AspNetCore/EntitleForge.AspNetCore.csproj" />
-  <Project Path="src/EntitleForge/EntitleForge.csproj" />
+  <Folder Name="/libraries/">
+    <Project Path="src/EntitleForge.AspNetCore/EntitleForge.AspNetCore.csproj" />
+    <Project Path="src/EntitleForge/EntitleForge.csproj" />
+  </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/EntitleForge.AspNetCore.Tests/EntitleForge.AspNetCore.Tests.csproj" />
     <Project Path="tests/EntitleForge.Tests/EntitleForge.Tests.csproj" />

@@ -69,4 +69,5 @@ Shipped apps and issued keys depend on these:
 - Business services are singletons that create short-lived contexts from `IDbContextFactory<AdminDbContext>`. They report user-facing errors as `ArgumentException` (bad input) or `InvalidOperationException` (state conflict), which pages display and the API's issue endpoint maps to 400 and 409.
 - `ulong` feature masks need the `maskConverter` in `AdminDbContext`, because SQLite has no unsigned 64-bit type.
 - `<Icon Name="..."/>` throws for icons not listed in `Components/Shared/TablerIcons.cs`; add the SVG path there first.
+- Admin must run as a Windows Service, under systemd and from a console. Resolve configured paths with `PathUtils.Resolve`, never against the current folder (a Windows Service starts in System32). `deployment/` has the Windows installer and server guide. Its service name `EntitleForgeAdmin` is permanent: the service account, and so the DPAPI-encrypted key ring, depends on it.
 - Without `Email:Smtp:Host`, portal emails (including sign-in codes) are written to `mail-outbox/` instead of sent.

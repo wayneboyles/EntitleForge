@@ -1,0 +1,6 @@
+- name: Guides
+  href: guides/
+- name: Examples
+  href: examples/
+- name: API reference
+  href: api/

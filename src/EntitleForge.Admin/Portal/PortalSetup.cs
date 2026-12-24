@@ -5,6 +5,7 @@ using EntitleForge.Admin.Api;
 using EntitleForge.Admin.Data;
 using EntitleForge.Admin.Data.Entities;
 using EntitleForge.Admin.Email;
+using EntitleForge.Admin.Utils;
 
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
@@ -23,8 +24,9 @@ public static class PortalSetup
     /// <param name="services">The app's services.</param>
     /// <param name="configuration">The app's configuration; settings are read from its "Portal" and "Email" sections.</param>
     /// <param name="dataDir">The admin data folder, where mail is written when no SMTP server is set.</param>
+    /// <param name="contentRoot">The folder a relative "Email:PickupDirectory" starts from.</param>
     /// <returns>The same service collection.</returns>
-    public static IServiceCollection AddCustomerPortal(this IServiceCollection services, IConfiguration configuration, string dataDir)
+    public static IServiceCollection AddCustomerPortal(this IServiceCollection services, IConfiguration configuration, string dataDir, string contentRoot)
     {
         services.Configure<PortalOptions>(configuration.GetSection("Portal"));
         var options = configuration.GetSection("Portal").Get<PortalOptions>() ?? new PortalOptions();
@@ -32,7 +34,7 @@ public static class PortalSetup
         services.Configure<EmailOptions>(configuration.GetSection("Email"));
         services.PostConfigure<EmailOptions>(o => o.PickupDirectory = string.IsNullOrWhiteSpace(o.PickupDirectory)
             ? Path.Combine(dataDir, "mail-outbox")
-            : Path.GetFullPath(Environment.ExpandEnvironmentVariables(o.PickupDirectory)));
+            : PathUtils.Resolve(o.PickupDirectory, contentRoot));
         if (string.IsNullOrWhiteSpace(configuration["Email:Smtp:Host"]))
             services.AddSingleton<IEmailSender, PickupDirectoryEmailSender>();
         else

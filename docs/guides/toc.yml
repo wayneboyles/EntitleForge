@@ -1,0 +1,19 @@
+- name: Start here
+- name: Getting started
+  href: getting-started.md
+- name: How licensing works
+  href: how-it-works.md
+- name: Build it in
+- name: Gate features
+  href: gate-features.md
+- name: The ProductLicense.cs file
+  href: product-license-file.md
+- name: Online license checks
+  href: online-checks.md
+- name: Run it
+- name: Configuration
+  href: configuration.md
+- name: License storage and machine IDs
+  href: storage-and-machine-ids.md
+- name: License statuses
+  href: license-statuses.md

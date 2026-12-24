@@ -58,10 +58,12 @@
                         <code>EntitleForge.Hosting</code> and <code>EntitleForge.AspNetCore.Components</code> namespaces (in <code>_Imports.razor</code>).</li>
                     <li class="step-item">Add this file to the app, with the namespace <code>@Product.ClientNamespace</code>.</li>
                     <li class="step-item">In <code>Program.cs</code>: <code>builder.Services.AddLicensing(ProductLicense.Product, builder.Configuration);</code></li>
-                    <li class="step-item">Wrap the router in <code>&lt;CascadingLicenseState&gt;</code> and only render a page when
-                        <code>License.IsEnabled(RequiresFeatureAttribute.For(routeData.PageType))</code> (see DemoApp's <code>Routes.razor</code>).
-                        Then gate pages with <code>[RequiresFeature(Feature.X)]</code>, sections with <code>&lt;FeatureGate&gt;</code>
-                        and APIs with <code>.RequireFeature(Feature.X)</code>.</li>
+                    <li class="step-item">In a Blazor app, replace the <code>&lt;Router&gt;</code> in <code>Routes.razor</code> with
+                        <code>&lt;LicensedRouter AppAssembly="typeof(Program).Assembly" DefaultLayout="typeof(MainLayout)" NotFoundPage="typeof(NotFound)" /&gt;</code>.
+                        Blazor's own router ignores <code>[RequiresFeature]</code>, which leaves those pages open. If pages use <code>[Authorize]</code>,
+                        also keep <code>AuthorizeRouteView</code>, inside <code>&lt;Found&gt;</code>.</li>
+                    <li class="step-item">Gate pages with <code>@@attribute [RequiresFeature(Feature.X)]</code>, sections with <code>&lt;FeatureGate&gt;</code>
+                        and APIs with <code>.RequireFeature(Feature.X)</code> (namespace <code>EntitleForge.AspNetCore</code>).</li>
                     <li class="step-item">The license file goes in a folder named after the product code (<code>%ProgramData%\@Product.Code</code> or <code>/var/lib/@Product.Code</code>),
                         so several products on one server never share a license.</li>
                 </ul>

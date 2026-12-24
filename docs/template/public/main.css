@@ -1,0 +1,171 @@
+/*
+  EntitleForge colours for the DocFX "modern" template.
+  The brand values are the ones in src/EntitleForge.Admin/wwwroot/app.css (.ef-brand); the greys are Tabler's.
+  Change them here when they change there.
+*/
+:root {
+    --ef-primary: #4F46E5;
+    --ef-primary-dark: #4338CA;
+    --ef-violet: #7C3AED;
+    --ef-ink: #0F172A;
+    --ef-ink-violet: #1E1B4B;
+    --ef-amber: #FBBF24;
+    --ef-sidebar: linear-gradient(90deg, var(--ef-ink) 0%, var(--ef-ink-violet) 100%);
+}
+
+:root,
+[data-bs-theme="light"] {
+    --bs-primary: var(--ef-primary);
+    --bs-primary-rgb: 79, 70, 229;
+    --bs-primary-bg-subtle: #EDECFC;
+    --bs-primary-border-subtle: #B9B5F5;
+    --bs-primary-text-emphasis: #332D95;
+    --bs-link-color: var(--ef-primary);
+    --bs-link-color-rgb: 79, 70, 229;
+    --bs-link-hover-color: var(--ef-primary-dark);
+    --bs-link-hover-color-rgb: 67, 56, 202;
+    --bs-body-color: #262626;
+    --bs-body-color-rgb: 38, 38, 38;
+    --bs-body-bg: #FAFAFA;
+    --bs-body-bg-rgb: 250, 250, 250;
+    --bs-secondary-color: #5C5C5C;
+    --bs-secondary-bg: #E5E5E5;
+    --bs-tertiary-bg: #F5F5F5;
+    --bs-border-color: #E5E5E5;
+    --bs-code-color: #4338CA;
+    --bs-focus-ring-color: rgba(79, 70, 229, .25);
+    --ef-surface: #FFFFFF;
+    --ef-active-bg: rgba(79, 70, 229, .08);
+}
+
+[data-bs-theme="dark"] {
+    --bs-primary-bg-subtle: #1D1A45;
+    --bs-primary-border-subtle: #3F389F;
+    --bs-primary-text-emphasis: #B3AFF6;
+    --bs-link-color: #A5A0F5;
+    --bs-link-color-rgb: 165, 160, 245;
+    --bs-link-hover-color: #C4C1FA;
+    --bs-link-hover-color-rgb: 196, 193, 250;
+    --bs-body-color: #E5E5E5;
+    --bs-body-color-rgb: 229, 229, 229;
+    --bs-body-bg: #171717;
+    --bs-body-bg-rgb: 23, 23, 23;
+    --bs-secondary-color: #A3A3A3;
+    --bs-secondary-bg: #262626;
+    --bs-tertiary-bg: #1F1F1F;
+    --bs-border-color: #3A3A3A;
+    --bs-code-color: #C4B5FD;
+    --ef-surface: #1F1F1F;
+    --ef-active-bg: rgba(129, 120, 245, .16);
+}
+
+/* ----- Header: the Admin app's sidebar colours, in both themes ----- */
+
+body > header {
+    --bs-body-color: #F8FAFC;
+    --bs-body-color-rgb: 248, 250, 252;
+    --bs-link-color-rgb: 248, 250, 252;
+    --bs-navbar-color: rgba(248, 250, 252, .75);
+    --bs-border-color: rgba(248, 250, 252, .2);
+    background: var(--ef-sidebar) !important;
+    border-bottom: 1px solid rgba(124, 58, 237, .25) !important;
+}
+
+body > header .navbar {
+    --bs-navbar-color: rgba(248, 250, 252, .75);
+    --bs-navbar-hover-color: #FFFFFF;
+    --bs-navbar-active-color: #FFFFFF;
+    --bs-navbar-brand-color: #FFFFFF;
+    --bs-navbar-brand-hover-color: #FFFFFF;
+}
+
+body > header #logo { height: 32px; width: auto; }
+body > header .search .bi-search { color: #F8FAFC; opacity: .7; }
+body > header .btn,
+body > header .btn:hover,
+body > header .btn:active,
+body > header .btn:focus-visible { color: #F8FAFC; }
+
+body > header .nav-link.active { font-weight: 600; box-shadow: inset 0 -2px 0 var(--ef-amber); }
+
+body > header .form-control,
+body > header .form-control:focus,
+body > header .form-control:disabled {
+    background-color: rgba(248, 250, 252, .08);
+    border-color: rgba(248, 250, 252, .2);
+    color: #F8FAFC;
+}
+
+body > header .form-control::placeholder { color: rgba(248, 250, 252, .65); }
+body > header .form-control:focus { border-color: #A78BFA; box-shadow: 0 0 0 .2rem rgba(167, 139, 250, .3); }
+
+/* The theme menu opens over the page, so it uses the page's colours. */
+[data-bs-theme="light"] body > header .dropdown-menu {
+    --bs-dropdown-bg: #FFFFFF;
+    --bs-dropdown-link-color: #262626;
+    --bs-dropdown-link-hover-color: #262626;
+}
+
+.dropdown-menu { --bs-dropdown-link-active-bg: var(--ef-primary); }
+
+/* ----- Page ----- */
+
+.btn-primary {
+    --bs-btn-bg: var(--ef-primary);
+    --bs-btn-border-color: var(--ef-primary);
+    --bs-btn-hover-bg: var(--ef-primary-dark);
+    --bs-btn-hover-border-color: var(--ef-primary-dark);
+    --bs-btn-active-bg: var(--ef-primary-dark);
+    --bs-btn-active-border-color: var(--ef-primary-dark);
+}
+
+main .form-control:focus { border-color: #8B84F0; box-shadow: 0 0 0 .2rem rgba(79, 70, 229, .25); }
+
+.toc li.active > a {
+    color: rgb(var(--bs-link-color-rgb));
+    font-weight: 600;
+}
+
+article h1 { font-weight: 700; letter-spacing: -.01em; }
+article h2 { margin-top: 2.5rem; font-weight: 600; }
+article h3 { margin-top: 2rem; font-weight: 600; }
+
+article pre > code.hljs {
+    background-color: var(--ef-surface);
+    border: 1px solid var(--bs-border-color);
+    border-radius: 6px;
+}
+
+article table { --bs-table-bg: var(--ef-surface); }
+
+/* DocFX's search results show their address in green; the brand has none. */
+#search-results > .sr-items .sr-item > .item-href { color: var(--bs-secondary-color); }
+
+/* ----- Home page ----- */
+
+.ef-hero {
+    background: linear-gradient(135deg, var(--ef-ink) 0%, var(--ef-ink-violet) 100%);
+    border: 1px solid rgba(124, 58, 237, .25);
+    border-radius: 12px;
+    color: #F8FAFC;
+    padding: clamp(1.5rem, 5vw, 4rem);
+}
+
+.ef-hero h1 { font-size: clamp(1.9rem, 5vw, 3rem); max-width: 18ch; text-wrap: balance; }
+.ef-hero p { color: rgba(248, 250, 252, .82); font-size: 1.15rem; max-width: 56ch; }
+.ef-hero .btn-outline-light { --bs-btn-hover-color: var(--ef-ink); }
+
+.ef-links { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); margin: 1.5rem 0 0; }
+
+.ef-links > a {
+    background: var(--ef-surface);
+    border: 1px solid var(--bs-border-color);
+    border-radius: 6px;
+    color: var(--bs-body-color);
+    padding: 1.25rem;
+    text-decoration: none;
+}
+
+.ef-links > a:hover,
+.ef-links > a:focus-visible { border-color: var(--ef-primary); background: linear-gradient(var(--ef-active-bg), var(--ef-active-bg)), var(--ef-surface); }
+.ef-links strong { color: rgb(var(--bs-link-color-rgb)); display: block; margin-bottom: .25rem; }
