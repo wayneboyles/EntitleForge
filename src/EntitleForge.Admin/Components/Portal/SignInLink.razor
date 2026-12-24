@@ -1,0 +1,73 @@
+@page "/portal/sign-in/link"
+@attribute [AllowAnonymous]
+@attribute [EnableRateLimiting(PortalDefaults.RateLimitPolicy)]
+@inject PortalSignInService SignInService
+@inject IOptions<PortalOptions> Options
+@inject NavigationManager Nav
+@inject PortalActivityLog Activity
+@inject ILogger<SignInLink> Logger
+
+<PageTitle>Sign in · @Options.Value.Title</PageTitle>
+
+@* Opening the link doesn't sign in by itself: the button does. Mail filters that open links to scan them would
+   otherwise use up the one-time link before the customer gets to it. *@
+<div class="page-body">
+    <div class="container container-tight py-4">
+        <div class="card card-md">
+            <div class="card-body text-center">
+                @if (_failed)
+                {
+                    <div class="mb-3"><span class="avatar avatar-lg bg-red-lt"><Icon Name="alert-circle" Class="icon-lg" /></span></div>
+                    <h1 class="h2 mb-2">This link has expired</h1>
+                    <p class="text-secondary">Sign-in links work once, for @Options.Value.CodeLifetimeMinutes minutes, and only the newest one works.</p>
+                    <a href="portal/sign-in" class="btn btn-primary w-100"><Icon Name="mail" /> Email me a new code</a>
+                }
+                else
+                {
+                    <div class="mb-3"><span class="avatar avatar-lg bg-primary-lt"><Icon Name="certificate" Class="icon-lg" /></span></div>
+                    <h1 class="h2 mb-2">Sign in to your licenses</h1>
+                    <p class="text-secondary mb-4">Continue to see and download your licenses.</p>
+                    <EditForm Model="Input!" method="post" OnSubmit="SignInAsync" FormName="link">
+                        <InputText type="hidden" @bind-Value="Input!.Token" />
+                        <button class="btn btn-primary w-100" type="submit">Continue</button>
+                    </EditForm>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    [CascadingParameter] private HttpContext HttpContext { get; set; } = default!;
+    [SupplyParameterFromQuery(Name = "token")] private string? Token { get; set; }
+    [SupplyParameterFromForm(FormName = "link")] private LinkModel? Input { get; set; }
+
+    private bool _failed;
+
+    protected override void OnInitialized()
+    {
+        Input ??= new LinkModel { Token = Token ?? "" };
+        if (string.IsNullOrEmpty(Input.Token)) _failed = true;
+    }
+
+    private async Task SignInAsync()
+    {
+        if (await SignInService.VerifyLinkAsync(Input!.Token) is { } email)
+        {
+            await HttpContext.SignInAsync(PortalDefaults.Scheme, PortalSignInService.CreatePrincipal(email));
+            await Activity.RecordAsync(PortalActivityKind.SignedIn, email, HttpContext, detail: "With the emailed link");
+            Logger.LogInformation("Customer signed in to the portal with an emailed link");
+            Nav.NavigateTo("portal");
+            return;
+        }
+        _failed = true;
+    }
+
+    private sealed class LinkModel
+    {
+        /// <summary>
+        /// The token from the emailed link.
+        /// </summary>
+        public string Token { get; set; } = "";
+    }
+}

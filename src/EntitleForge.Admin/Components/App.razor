@@ -1,0 +1,44 @@
+﻿<!DOCTYPE html>
+<html lang="en" data-bs-theme="light">
+
+<head>
+    <meta charset="utf-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <BasePath/>
+    <ResourcePreloader/>
+    <link rel="stylesheet" href="@Assets["lib/tabler/css/tabler.min.css"]" />
+    <link rel="stylesheet" href="@Assets["app.css"]" />
+    <link rel="stylesheet" href="@Assets["EntitleForge.Admin.styles.css"]" />
+    <ImportMap/>
+    <HeadOutlet @rendermode="PageRenderMode" />
+</head>
+
+<body>
+<Routes @rendermode="PageRenderMode" />
+@if (PageRenderMode is not null)
+{
+    @* Only live (interactive) pages have a connection to lose; the sign-in pages and the customer portal don't. *@
+    <ReconnectModal />
+}
+<script src="@Assets["_framework/blazor.web.js"]"></script>
+<script>
+    window.copyText = t => navigator.clipboard.writeText(t);
+    window.downloadText = (name, text) => {
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
+        a.download = name; a.click(); URL.revokeObjectURL(a.href);
+    };
+</script>
+</body>
+
+</html>
+
+@code {
+    
+    [CascadingParameter] 
+    private HttpContext HttpContext { get; set; } = null!;
+
+    // Sign-in pages render as plain HTML forms (static SSR) because only a real HTTP response can set the auth cookie.
+    // They opt out with [ExcludeFromInteractiveRouting]; everything else is interactive.
+    private IComponentRenderMode? PageRenderMode => HttpContext.AcceptsInteractiveRouting() ? InteractiveServer : null;
+}

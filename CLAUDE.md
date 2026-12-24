@@ -1,0 +1,72 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+EntitleForge is an application licensing library for ASP.NET Core and Blazor, plus an admin web app that issues the licenses.
+
+## Commands
+
+Run from the repository root. Needs the .NET 11 SDK.
+
+```powershell
+dotnet build EntitleForge.slnx                    # EntitleForge, EntitleForge.Admin and the test projects
+dotnet test EntitleForge.slnx                     # all tests
+dotnet build src/EntitleForge.AspNetCore          # not in any solution itself, only built through its tests
+dotnet run --project src/EntitleForge.Admin       # http://localhost:7080
+dotnet run --project src/EntitleForge.Admin -- --reset-admin <user>   # create/reset an Administrator, then exit (prompts for a password)
+
+dotnet tool restore                               # dotnet-ef and docfx, from dotnet-tools.json
+dotnet ef migrations add <Name> --project src/EntitleForge.Admin --output-dir Data/Migrations
+dotnet ef migrations has-pending-model-changes --project src/EntitleForge.Admin
+```
+
+- Tests (xUnit v3) are in `tests/`: `EntitleForge.Tests` and `EntitleForge.AspNetCore.Tests`. Settings and packages for both are in `tests/Directory.Build.props`, helpers for both in `tests/Shared`. EntitleForge.Admin has no tests yet, and there is no lint configuration.
+- Expected values in tests about shipped formats (`KeyFormatCompatibilityTests` and the "0.5.1" tests) must not be updated to make a test pass: a failure means shipped apps or issued keys would break.
+- `EntitleForge Public.slnx` is an empty placeholder. Code refers to an `EntitleForge.Public` website that is not in the repository.
+- Admin state (`licenses.db`, `dp-keys/`, `mail-outbox/`) goes to `Admin:DataPath`, which `appsettings.json` sets to `/Data` (`C:\Data` when run from the C: drive). Set `Admin__DataPath` to use a throwaway folder. `dotnet ef` runs `Program.cs` too, so it also creates that folder.
+- Migrations are applied automatically at startup. With no users, create the first Administrator at `/Account/Setup`.
+- Target framework, version and package metadata are shared in `src/common.props`. Projects other than the web apps generate XML docs, so undocumented public members give CS1591 warnings.
+
+## Architecture
+
+| Project | Role |
+| --- | --- |
+| `src/EntitleForge` | Core library, shared by customers' apps and Admin: key format, validation, machine ids, runtime license state |
+| `src/EntitleForge.AspNetCore` | Gating for the consuming app: `RequireFeature` on endpoints, `FeatureGate`, `[RequiresFeature]`, `CascadingLicenseState` |
+| `src/EntitleForge.Admin` | Blazor Server app (SQLite, Tabler UI): staff admin, REST API, customer portal |
+
+### How a license flows
+
+1. Admin defines a product (features = bits, editions = feature masks) with its own ECDSA P-256 signing keys. Private keys are stored encrypted with Data Protection, so a database restored without its `dp-keys/` folder cannot sign licenses.
+2. `ClientCodeGenerator` emits `ProductLicense.cs` for the product's app: a `Feature` flags enum and a `LicensedProduct` holding only public keys. The app passes it to `AddLicensing(...)`. Changes to `LicensedProduct`, `LicensedFeature` or `OnlineLicenseCheck` must be matched in this generator, which builds the source as strings.
+3. `LicenseIssuer` signs a `LicenseData` through `LicenseKeyCodec`. With `CustomerRegistersMachine`, the key stays empty until a machine is registered in the portal.
+4. In the app, `LicenseValidator` checks a key statelessly. `LicenseService` (singleton) adds the stateful rules: sealed on-disk store, clock rollback detection, online verdicts and grace period. `LicenseMonitor` re-checks on a timer.
+5. If the product has online checks on, the app calls the anonymous `POST /api/v1/licenses/check`. The answer is signed with the product's key and carries the request's nonce. Any failure or unverifiable answer counts as "no answer", so the grace period applies. Without online checks, revoking a license does not disable an installed key.
+
+### Compatibility constraints
+
+Shipped apps and issued keys depend on these:
+
+- The `LicenseKeyCodec` binary layout is versioned by byte 0. Keys without flags must still be written as version 2, byte for byte. Add a version rather than changing one.
+- Feature bits and keys, and edition codes, are permanent. Retire them; never reuse or renumber.
+- `Product.Code` scopes the Machine ID and names the license folder, so changing it breaks machine-bound keys.
+- Do not "fix" legacy-looking crypto strings: the Data Protection purpose `LicenseAdmin.SigningKeys.v1`, the application name `EntitleForge.Admin`, and the signing domain `applicensing/license-check/v1` in `LicenseCheckSigning`.
+
+### Admin: three surfaces in one host
+
+`Program.cs` gives each its own error handling, and each has its own authentication:
+
+- **Staff UI** (`Components/Pages`): Identity cookie, interactive server rendering.
+- **API** (`/api/v1`, `Api/`): API key scheme only, with scopes and optional per-product limits (`CanUseProduct`). Inaccessible items return 404, not 403.
+- **Customer portal** (`/portal`, `Portal/` and `Components/Portal`): separate cookie, email sign-in codes and links. Always query licenses through `PortalSignInService.LicensesFor` so customers only reach their own.
+
+`UsePublicEndpointGuards` (in `PortalSetup`) can limit dedicated ports to the API or portal, and enforces HTTPS for the portal. New static asset paths the portal needs must be allowed there.
+
+### Admin conventions
+
+- Account and portal pages are static SSR (`[ExcludeFromInteractiveRouting]` in their `_Imports.razor`) because setting cookies needs a real HTTP response. Use form posts there; `@onclick` will not work.
+- Staff actions that change data call `CurrentUser.RequireAsync(Policies.X)` right before the change, even if the page or button is already gated. It returns the user name for auditing. Check policies, never role names.
+- Business services are singletons that create short-lived contexts from `IDbContextFactory<AdminDbContext>`. They report user-facing errors as `ArgumentException` (bad input) or `InvalidOperationException` (state conflict), which pages display and the API's issue endpoint maps to 400 and 409.
+- `ulong` feature masks need the `maskConverter` in `AdminDbContext`, because SQLite has no unsigned 64-bit type.
+- `<Icon Name="..."/>` throws for icons not listed in `Components/Shared/TablerIcons.cs`; add the SVG path there first.
+- Without `Email:Smtp:Host`, portal emails (including sign-in codes) are written to `mail-outbox/` instead of sent.

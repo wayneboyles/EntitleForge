@@ -1,0 +1,85 @@
+@page "/products/new"
+@attribute [Authorize(Policy = Policies.ManageCatalog)]
+@inject CurrentUser Me
+@inject ProductService ProductSvc
+@inject NavigationManager Nav
+
+<PageTitle>New product · EntitleForge Admin</PageTitle>
+
+<PageHeader Title="New product">
+    <Pretitle><a href="products" class="text-reset"><Icon Name="arrow-left" Class="icon-sm" /> Products</a></Pretitle>
+</PageHeader>
+
+<div class="card">
+    <div class="card-body">
+        <div class="mb-3 row">
+            <label class="col-md-3 col-form-label required" for="p-name">Name</label>
+            <div class="col"><input id="p-name" class="form-control" @bind="Name" @bind:event="oninput" placeholder="e.g. Contoso Field Service" /></div>
+        </div>
+        <div class="mb-3 row">
+            <label class="col-md-3 col-form-label required" for="p-code">Code</label>
+            <div class="col">
+                <input id="p-code" class="form-control font-monospace" @bind="_request.Code" @bind:event="oninput" @onfocus="() => _codeTouched = true" />
+                <small class="form-hint">Permanent. Also scopes the Machine ID, so the same server shows a different ID in each product.</small>
+            </div>
+        </div>
+        <div class="mb-3 row">
+            <label class="col-md-3 col-form-label required" for="p-ns">App namespace</label>
+            <div class="col">
+                <input id="p-ns" class="form-control font-monospace" @bind="_request.ClientNamespace" @bind:event="oninput" @onfocus="() => _nsTouched = true" />
+                <small class="form-hint">C# namespace for the generated <code>ProductLicense.cs</code> (can be changed later).</small>
+            </div>
+        </div>
+        <div class="mb-3 row">
+            <label class="col-md-3 col-form-label" for="p-desc">Description</label>
+            <div class="col"><input id="p-desc" class="form-control" @bind="_request.Description" /></div>
+        </div>
+        <div class="mb-3 row">
+            <label class="col-md-3 col-form-label" for="p-features">Features</label>
+            <div class="col">
+                <textarea id="p-features" class="form-control font-monospace" rows="6" @bind="_request.InitialFeatures"
+                          placeholder="@("One per line: Key | Display name | Description\nScheduling | Scheduling | Plan crews and jobs\nMobileApp\nInvoicing | Invoicing")"></textarea>
+                <small class="form-hint">
+                    Key = the C# enum name (PascalCase). The name and description are optional. You can add more features later.
+                    A <strong>Full</strong> edition (all features, including future ones) and a new signing key are created automatically.
+                </small>
+            </div>
+        </div>
+        @if (_error is not null) { <div class="alert alert-danger mb-0" role="alert">@_error</div> }
+    </div>
+    <div class="card-footer text-end">
+        <a href="products" class="btn btn-link">Cancel</a>
+        <button class="btn btn-primary" disabled="@_busy" @onclick="CreateAsync"><Icon Name="plus" /> Create product</button>
+    </div>
+</div>
+
+@code {
+    private readonly NewProductRequest _request = new();
+    private bool _codeTouched, _nsTouched, _busy;
+    private string? _error;
+
+    // Suggest a code and namespace from the name until the user edits them.
+    private string Name
+    {
+        get => _request.Name;
+        set
+        {
+            _request.Name = value;
+            if (!_codeTouched) _request.Code = ProductService.SuggestCode(value);
+            if (!_nsTouched) _request.ClientNamespace = ProductService.SuggestNamespace(value);
+        }
+    }
+
+    private async Task CreateAsync()
+    {
+        _busy = true; _error = null;
+        try
+        {
+            await Me.RequireAsync(Policies.ManageCatalog);
+            var p = await ProductSvc.CreateAsync(_request);
+            Nav.NavigateTo($"products/{p.Id}/integration?new=1");
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or UnauthorizedAccessException) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+}

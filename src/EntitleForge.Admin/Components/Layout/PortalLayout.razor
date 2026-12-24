@@ -1,0 +1,42 @@
+@inherits LayoutComponentBase
+@using Microsoft.Extensions.Options
+@inject IOptions<PortalOptions> Options
+
+<div class="page">
+    <header class="navbar navbar-expand-md d-print-none">
+        <div class="container-xl">
+            <a href="portal" class="navbar-brand pe-0 pe-md-3 d-flex align-items-center gap-2">
+                <Icon Name="certificate" Class="icon-lg text-primary" /> @Options.Value.Title
+            </a>
+            @if (_email is not null)
+            {
+                <div class="navbar-nav flex-row order-md-last align-items-center gap-3">
+                    <span class="text-secondary d-none d-sm-inline"><Icon Name="mail" Class="icon-sm me-1" />@_email</span>
+                    <form method="post" action="portal/sign-out">
+                        <AntiforgeryToken />
+                        <button type="submit" class="btn btn-sm"><Icon Name="logout" /> Sign out</button>
+                    </form>
+                </div>
+            }
+        </div>
+    </header>
+    <div class="page-wrapper">
+        @Body
+        <footer class="footer footer-transparent d-print-none">
+            <div class="container-xl text-secondary small">
+                @if (Options.Value.SupportEmail is { Length: > 0 } support)
+                {
+                    <span>Need help? Contact <a href="mailto:@support">@support</a>.</span>
+                }
+            </div>
+        </footer>
+    </div>
+</div>
+
+@code {
+    [CascadingParameter] private HttpContext HttpContext { get; set; } = default!;
+
+    private string? _email;
+
+    protected override void OnParametersSet() => _email = HttpContext.User.FindFirst(PortalDefaults.EmailClaim)?.Value;
+}

@@ -1,0 +1,12 @@
+@* Customer portal: plain HTML pages (static server rendering), with no live connection to the server.
+   Signing in sets a cookie, which needs a real HTTP response. *@
+
+@layout PortalLayout
+
+@attribute [ExcludeFromInteractiveRouting]
+
+@using System.ComponentModel.DataAnnotations
+@using Microsoft.AspNetCore.Authentication
+@using Microsoft.AspNetCore.RateLimiting
+@using Microsoft.Extensions.Options
+@using EntitleForge.Admin.Portal

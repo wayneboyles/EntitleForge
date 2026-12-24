@@ -1,0 +1,66 @@
+/* Tabler (lib/tabler) does the styling. This file holds only what Blazor itself needs. */
+
+/* Blazor form validation: map its classes onto Tabler's invalid look. */
+.invalid:not(form) { 
+    border-color: var(--tblr-danger) !important; 
+}
+
+.validation-message { 
+    color: var(--tblr-danger); 
+    font-size: .8125rem; 
+    margin-top: .25rem; 
+}
+
+/* FocusOnNavigate moves focus to the page's h1 for screen readers; no visible ring needed there. */
+h1:focus { outline: none; }
+
+/* Read-only blocks of key or code text. */
+.code-box { font-family: var(--tblr-font-monospace); font-size: .8125rem; white-space: pre; }
+.key-box { font-family: var(--tblr-font-monospace); word-break: break-all; }
+
+.skip-link:focus { position: absolute; z-index: 1100; top: .5rem; left: .5rem; padding: .5rem 1rem; background: var(--tblr-bg-surface); }
+
+#blazor-error-ui {
+    background: var(--tblr-warning-lt, lightyellow);
+    bottom: 0; box-shadow: 0 -1px 2px rgba(0, 0, 0, .2); display: none; left: 0;
+    padding: .6rem 1.25rem .7rem; position: fixed; width: 100%; z-index: 1100;
+}
+#blazor-error-ui .dismiss { cursor: pointer; position: absolute; right: .75rem; top: .5rem; }
+
+/*
+  EntitleForge brand colours for the admin UI (MainLayout and AccountLayout add .ef-brand; the customer portal does not).
+  Tabler derives its shades in :root from --tblr-primary, so those derived variables are declared again here to pick up the new colour.
+*/
+.ef-brand {
+    --tblr-primary: #4F46E5;
+    --tblr-primary-rgb: 79, 70, 229;
+    --tblr-primary-lt-rgb: 237, 236, 252;
+    --tblr-primary-darken: oklch(from var(--tblr-primary) calc(l - 0.06) c h);
+    --tblr-primary-lt: color-mix(in oklab, var(--tblr-primary) 10%, transparent);
+    --tblr-primary-200: color-mix(in oklab, var(--tblr-primary) 20%, transparent);
+    --tblr-primary-bg-subtle: light-dark(color-mix(in oklab, var(--tblr-white) 80%, var(--tblr-primary)), color-mix(in oklab, var(--tblr-black) 80%, var(--tblr-primary)));
+    --tblr-primary-border-subtle: light-dark(color-mix(in oklab, var(--tblr-white) 60%, var(--tblr-primary)), color-mix(in oklab, var(--tblr-black) 40%, var(--tblr-primary)));
+    --tblr-primary-text-emphasis: light-dark(color-mix(in oklab, var(--tblr-black) 60%, var(--tblr-primary)), color-mix(in oklab, var(--tblr-white) 40%, var(--tblr-primary)));
+    --tblr-brand: var(--tblr-primary);
+    --tblr-link-color: light-dark(var(--tblr-primary), color-mix(in oklab, var(--tblr-white) 40%, var(--tblr-primary)));
+    --tblr-link-color-rgb: 79, 70, 229;
+    --tblr-link-hover-color: light-dark(color-mix(in oklab, var(--tblr-black) 20%, var(--tblr-link-color)), color-mix(in oklab, var(--tblr-white) 20%, var(--tblr-link-color)));
+    --tblr-link-hover-color-rgb: 67, 56, 202;
+    --tblr-active-bg: light-dark(color-mix(in oklab, var(--tblr-primary) 4%, transparent), color-mix(in oklab, var(--tblr-primary) 12%, transparent));
+    --tblr-focus-ring-color: light-dark(color-mix(in oklab, var(--tblr-primary) calc(var(--tblr-focus-ring-opacity) * 100%), var(--tblr-body-bg)), color-mix(in oklab, var(--tblr-primary) calc(var(--tblr-focus-ring-opacity-dark) * 100%), var(--tblr-body-bg)));
+}
+
+/* The brand's ink colour for the sidebar, with a violet edge, instead of Tabler's default dark. */
+.ef-brand .navbar-vertical[data-bs-theme="dark"] {
+    --tblr-navbar-bg: #0F172A;
+    background: linear-gradient(180deg, #0F172A 0%, #1E1B4B 100%);
+    border-right: 1px solid rgba(124, 58, 237, .25);
+}
+.ef-brand .navbar-vertical .nav-link.active { color: #fff; }
+
+.brand-logo { display: block; height: 32px; width: auto; }
+.brand-logo-lg { height: 44px; }
+.brand-tag {
+    font-size: .625rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
+    padding: .15rem .4rem; border-radius: .3rem; color: #FBBF24; background: rgba(251, 191, 36, .12);
+}

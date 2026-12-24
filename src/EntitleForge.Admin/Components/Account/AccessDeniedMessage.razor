@@ -1,0 +1,14 @@
+@using Microsoft.AspNetCore.Components.Authorization
+
+<div class="empty">
+    <div class="empty-icon"><Icon Name="lock" Class="icon-lg" /></div>
+    <h1 class="empty-title">Access denied</h1>
+    <p class="empty-subtitle text-secondary">Your account (<strong>@_name</strong>) doesn't have permission to open this page. Ask an Administrator if you need it.</p>
+    <div class="empty-action"><a class="btn btn-primary" href="dashboard"><Icon Name="arrow-left" /> Back to the dashboard</a></div>
+</div>
+
+@code {
+    [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = null!;
+    private string? _name;
+    protected override async Task OnInitializedAsync() => _name = (await AuthState).User.Identity?.Name;
+}

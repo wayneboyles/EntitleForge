@@ -1,0 +1,155 @@
+@page "/portal-activity"
+@using Microsoft.Extensions.Options
+@inject IDbContextFactory<AdminDbContext> DbFactory
+@inject IOptions<PortalOptions> PortalOptions
+
+<PageTitle>Portal activity · EntitleForge Admin</PageTitle>
+
+<PageHeader Title="Customer portal activity">
+    <Pretitle>Licensing</Pretitle>
+    <ChildContent>
+        <button class="btn" @onclick="LoadAsync"><Icon Name="refresh" /> Refresh</button>
+    </ChildContent>
+</PageHeader>
+
+<div class="row row-deck row-cards mb-3">
+    <Kpi IconName="user-check" Color="green" Value="@_signIns24h" Label="Sign-ins, last 24 hours" />
+    <Kpi IconName="users" Color="azure" Value="@_customers30d" Label="Addresses signed in, last 30 days" />
+    <Kpi IconName="alert-circle" Color="red" Value="@_wrongCodes24h" Label="Wrong codes, last 24 hours" />
+    <Kpi IconName="device-desktop" Color="purple" Value="@_machines30d" Label="Machines registered or moved, 30 days" />
+</div>
+
+<div class="card">
+    <div class="card-body border-bottom py-3">
+        <div class="row g-2 align-items-center">
+            <div class="col-md-5">
+                <div class="input-icon">
+                    <span class="input-icon-addon"><Icon Name="search" /></span>
+                    <input class="form-control" placeholder="Email address or IP address…" aria-label="Search activity"
+                           @bind="_search" @bind:event="oninput" @bind:after="SearchChangedAsync" />
+                </div>
+            </div>
+            <div class="col-md-3">
+                <select class="form-select" aria-label="Event" @bind="_filter" @bind:after="FirstPageAsync">
+                    <option value="">All events</option>
+                    @foreach (var f in PortalActivityView.Filters) { <option value="@f.Value">@f.Label</option> }
+                </select>
+            </div>
+            <div class="col-md-4 text-md-end text-secondary small">
+                Only addresses that have licenses are recorded. Kept for @PortalOptions.Value.ActivityRetentionDays days.
+            </div>
+        </div>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-vcenter card-table">
+            <thead><tr><th>Time</th><th>Event</th><th>Customer</th><th>IP address</th><th>Browser</th><th>Details</th></tr></thead>
+            <tbody>
+                @foreach (var a in _rows)
+                {
+                    var (label, color, icon) = PortalActivityView.Describe(a.Kind);
+                    <tr>
+                        <td class="text-nowrap" title="@a.TimeUtc.ToString("u")">@a.TimeUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss")</td>
+                        <td class="text-nowrap"><span class="badge bg-@(color)-lt"><Icon Name="@icon" Class="icon-sm" /> @label</span></td>
+                        <td>
+                            @if (_customersByEmail.TryGetValue(a.Email, out var cs))
+                            {
+                                @foreach (var c in cs) { <a href="customers/@c.Id" class="d-block">@c.Name</a> }
+                            }
+                            <span class="text-secondary small">@a.Email</span>
+                        </td>
+                        <td><code>@(a.IpAddress ?? "—")</code></td>
+                        <td class="text-secondary" title="@a.UserAgent">@PortalActivityView.Browser(a.UserAgent)</td>
+                        <td class="small">
+                            @a.Detail
+                            @if (a.LicenseId is { } lid) { <a href="licenses/@lid" class="ms-1">License</a> }
+                        </td>
+                    </tr>
+                }
+                @if (_rows.Count == 0)
+                {
+                    <tr><td colspan="6" class="text-secondary text-center py-4">@(_loaded ? "No activity." : "Loading…")</td></tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    @if (_page > 0 || _hasMore)
+    {
+        <div class="card-footer d-flex align-items-center">
+            <p class="m-0 text-secondary">Page @(_page + 1)</p>
+            <div class="ms-auto btn-list">
+                <button class="btn btn-sm" disabled="@(_page == 0)" @onclick="() => GoAsync(-1)">Newer</button>
+                <button class="btn btn-sm" disabled="@(!_hasMore)" @onclick="() => GoAsync(1)">Older</button>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private const int PageSize = 50;
+
+    /// <summary>
+    /// The email or IP address to search for, from the query string.
+    /// </summary>
+    [SupplyParameterFromQuery(Name = "email")] public string? Email { get; set; }
+
+    private List<PortalActivity> _rows = [];
+    private Dictionary<string, List<Customer>> _customersByEmail = [];
+    private string _search = "", _filter = "";
+    private int _page, _signIns24h, _customers30d, _wrongCodes24h, _machines30d;
+    private bool _hasMore, _loaded;
+    private CancellationTokenSource? _typing;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _search = Email ?? "";
+        await LoadAsync();
+    }
+
+    private async Task SearchChangedAsync()
+    {
+        // Wait for a pause in typing before querying.
+        _typing?.Cancel();
+        _typing = new CancellationTokenSource();
+        try { await Task.Delay(300, _typing.Token); } catch (TaskCanceledException) { return; }
+        await FirstPageAsync();
+    }
+
+    private Task FirstPageAsync()
+    {
+        _page = 0;
+        return LoadAsync();
+    }
+
+    private Task GoAsync(int delta)
+    {
+        _page = Math.Max(0, _page + delta);
+        return LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        var now = DateTime.UtcNow;
+        await using var db = await DbFactory.CreateDbContextAsync();
+
+        var all = db.PortalActivity.AsNoTracking();
+        _signIns24h = await all.CountAsync(a => a.Kind == PortalActivityKind.SignedIn && a.TimeUtc > now.AddDays(-1));
+        _customers30d = await all.Where(a => a.Kind == PortalActivityKind.SignedIn && a.TimeUtc > now.AddDays(-30)).Select(a => a.Email).Distinct().CountAsync();
+        _wrongCodes24h = await all.CountAsync(a => a.Kind == PortalActivityKind.WrongCode && a.TimeUtc > now.AddDays(-1));
+        _machines30d = await all.CountAsync(a => (a.Kind == PortalActivityKind.MachineRegistered || a.Kind == PortalActivityKind.MachineChanged) && a.TimeUtc > now.AddDays(-30));
+
+        var q = all;
+        if (PortalActivityView.Filters.FirstOrDefault(f => f.Value == _filter) is { Kinds: { } kinds })
+            q = q.Where(a => kinds.Contains(a.Kind));
+        var term = _search.Trim().ToLowerInvariant();
+        if (term.Length > 0) q = q.Where(a => a.Email.Contains(term) || (a.IpAddress != null && a.IpAddress.Contains(term)));
+
+        var page = await q.OrderByDescending(a => a.TimeUtc).ThenByDescending(a => a.Id).Skip(_page * PageSize).Take(PageSize + 1).ToListAsync();
+        _hasMore = page.Count > PageSize;
+        _rows = page.Take(PageSize).ToList();
+
+        var emails = _rows.Select(a => a.Email).Distinct().ToList();
+        var customers = await db.Customers.AsNoTracking().Where(c => c.Email != null && emails.Contains(c.Email.Trim().ToLower())).ToListAsync();
+        _customersByEmail = customers.GroupBy(c => c.Email!.Trim().ToLowerInvariant()).ToDictionary(g => g.Key, g => g.ToList());
+        _loaded = true;
+    }
+}

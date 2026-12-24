@@ -1,0 +1,80 @@
+@page "/products/{Id:int}/{Tab?}"
+@inject ProductService ProductSvc
+@inject CurrentUser Me
+
+<PageTitle>@(_product?.Name ?? "Product") · EntitleForge Admin</PageTitle>
+
+@if (_product is null)
+{
+    <div class="page-header"><p class="text-secondary">@(_loaded ? "Product not found." : "Loading…")</p></div>
+    return;
+}
+
+<PageHeader Title="@_product.Name">
+    <Pretitle><a href="products" class="text-reset"><Icon Name="arrow-left" Class="icon-sm" /> Products</a> · product #@_product.Id · <code>@_product.Code</code></Pretitle>
+    <TitleExtra>@if (_product.IsArchived) { <span class="badge bg-secondary-lt ms-2 align-middle">archived</span> }</TitleExtra>
+    <ChildContent>
+        @if (!_product.IsArchived)
+        {
+            <AuthorizeView Policy="@Policies.IssueLicenses" Context="auth">
+                <a class="btn btn-primary" href="licenses/new?productId=@_product.Id"><Icon Name="plus" /> Issue license</a>
+            </AuthorizeView>
+        }
+    </ChildContent>
+</PageHeader>
+
+<ul class="nav nav-tabs mb-3">
+    @foreach (var (key, label, icon) in VisibleTabs)
+    {
+        <li class="nav-item">
+            <a class="nav-link @(CurrentTab == key ? "active" : "")" href="products/@_product.Id/@key" aria-current="@(CurrentTab == key ? "page" : null)">
+                <Icon Name="@icon" Class="me-2" /> @label
+            </a>
+        </li>
+    }
+</ul>
+
+@switch (CurrentTab)
+{
+    case "features": <ProductFeaturesTab Product="_product" Changed="ReloadAsync" /> break;
+    case "editions": <ProductEditionsTab Product="_product" Changed="ReloadAsync" /> break;
+    case "keys": <ProductKeysTab Product="_product" Changed="ReloadAsync" /> break;
+    case "integration": <ProductIntegrationTab Product="_product" /> break;
+    default: <ProductOverviewTab Product="_product" Changed="ReloadAsync" /> break;
+}
+
+@code {
+    /// <summary>
+    /// The product id, from the address.
+    /// </summary>
+    [Parameter] public int Id { get; set; }
+    /// <summary>
+    /// The tab to show, from the address; the overview when empty.
+    /// </summary>
+    [Parameter] public string? Tab { get; set; }
+
+    private static readonly (string Key, string Label, string Icon)[] TabList =
+    [
+        ("overview", "Overview", "package"), ("features", "Features", "list-details"), ("editions", "Editions", "stack-2"),
+        ("keys", "Signing keys", "key"), ("integration", "App integration", "code"),
+    ];
+
+    private Product? _product;
+    private bool _loaded;
+    private bool _canManage;
+    // Signing keys are for Administrators only; other roles don't see the tab at all.
+    private IEnumerable<(string Key, string Label, string Icon)> VisibleTabs => TabList.Where(t => _canManage || t.Key != "keys");
+    private string CurrentTab => VisibleTabs.Any(t => t.Key == Tab) ? Tab! : "overview";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _canManage = await Me.CanAsync(Policies.ManageCatalog);
+        if (_product?.Id != Id) await ReloadAsync();
+    }
+
+    private async Task ReloadAsync()
+    {
+        _product = Id is >= 1 and <= ushort.MaxValue ? await ProductSvc.GetAsync((ushort)Id) : null;
+        _loaded = true;
+    }
+}

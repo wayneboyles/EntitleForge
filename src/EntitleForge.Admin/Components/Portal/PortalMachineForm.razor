@@ -1,0 +1,135 @@
+@* Registering (or moving) the machine of a license the customer binds themselves. One per license card, each inside
+   its own FormMappingScope so the forms on the page don't clash. *@
+@inject IDbContextFactory<AdminDbContext> DbFactory
+@inject LicenseIssuer Issuer
+@inject PortalActivityLog Activity
+@inject NavigationManager Nav
+
+@if (License.AwaitingMachine)
+{
+    <div class="alert alert-info" role="status">
+        <div class="alert-icon"><Icon Name="device-desktop" Class="alert-icon" /></div>
+        <div>
+            <h4 class="alert-heading">Register your machine to get the key</h4>
+            <div class="alert-description">
+                This license works on one machine. Open <strong>@License.Product.Name</strong> on that machine, go to its
+                <strong>License</strong> page and copy the <strong>Machine ID</strong>. Enter it here and your key is ready straight away.
+            </div>
+        </div>
+    </div>
+    @Form("Get my license key", "key")
+}
+else if (License.MachineId is not null)
+{
+    <details class="mt-3" open="@(_error is not null)">
+        <summary class="text-secondary">Moving to another machine?</summary>
+        <div class="mt-2">
+            @if (_remaining > 0)
+            {
+                <p class="text-secondary small mb-2">
+                    Enter the new machine's ID to get a key for it. You can do this @Times(_remaining) more.
+                    Uninstall the key from the old machine: the license is for one machine at a time.
+                </p>
+                @Form("Move license", "replace")
+            }
+            else
+            {
+                <p class="text-secondary small mb-0">
+                    This license has been moved as many times as can be done here.
+                    @(SupportEmail is { } s ? $"Email {s} to move it again." : "Contact us to move it again.")
+                </p>
+            }
+        </div>
+    </details>
+}
+
+@code {
+    /// <summary>
+    /// The license to register or move.
+    /// </summary>
+    [Parameter, EditorRequired] public IssuedLicense License { get; set; } = null!;
+    /// <summary>
+    /// The signed-in customer's address.
+    /// </summary>
+    [Parameter, EditorRequired] public string Email { get; set; } = "";
+    /// <summary>
+    /// How many times the customer may move a license themselves.
+    /// </summary>
+    [Parameter] public int ChangesAllowed { get; set; }
+    /// <summary>
+    /// Optional address shown when the customer has no moves left.
+    /// </summary>
+    [Parameter] public string? SupportEmail { get; set; }
+    [CascadingParameter] private HttpContext HttpContext { get; set; } = default!;
+    [SupplyParameterFromForm(FormName = "machine")] private MachineModel? Input { get; set; }
+
+    private string? _error;
+    private int _remaining;
+
+    protected override void OnParametersSet()
+    {
+        Input ??= new();
+        _remaining = Math.Max(0, ChangesAllowed - License.MachineChanges);
+    }
+
+    private RenderFragment Form(string button, string icon) => @<EditForm Model="Input!" method="post" OnValidSubmit="RegisterAsync" FormName="machine">
+        <DataAnnotationsValidator />
+        @if (_error is not null)
+        {
+            <div class="alert alert-danger" role="alert">@_error</div>
+        }
+        <label class="form-label" for="@($"machine-{License.Id:N}")">Machine ID</label>
+        <div class="row g-2">
+            <div class="col-sm">
+                <InputText id="@($"machine-{License.Id:N}")" class="form-control font-monospace" @bind-Value="Input!.MachineId"
+                           placeholder="XXXX-XXXX-XXXX-XXXX" autocomplete="off" spellcheck="false" />
+                <ValidationMessage For="() => Input!.MachineId" />
+            </div>
+            <div class="col-sm-auto">
+                <button class="btn btn-primary w-100" type="submit"><Icon Name="@icon" /> @button</button>
+            </div>
+        </div>
+    </EditForm>;
+
+    private async Task RegisterAsync()
+    {
+        // The form could be posted for any license id: check this one is the signed-in customer's.
+        await using (var db = await DbFactory.CreateDbContextAsync())
+        {
+            if (!await PortalSignInService.LicensesFor(db, Email).AnyAsync(l => l.Id == License.Id))
+            {
+                _error = "License not found.";
+                return;
+            }
+        }
+
+        try
+        {
+            var (license, changed) = await Issuer.RegisterMachineAsync(License.Id, Input!.MachineId, Email, ChangesAllowed);
+            await Activity.RecordAsync(changed ? PortalActivityKind.MachineChanged : PortalActivityKind.MachineRegistered, Email, HttpContext, license.Id,
+                changed ? $"{License.Product.Name}: moved from {License.MachineId} to {license.MachineId}" : $"{License.Product.Name}: machine {license.MachineId}");
+            Nav.NavigateTo($"portal?ready={license.Id:N}#license-{license.Id:N}");
+        }
+        catch (ArgumentException ex)
+        {
+            _error = ex.Message;
+        }
+        catch (InvalidOperationException ex)
+        {
+            _error = ex.Message;
+            await Activity.RecordAsync(PortalActivityKind.MachineRefused, Email, HttpContext, License.Id, $"{License.Product.Name}: {ex.Message}");
+        }
+    }
+
+    private static string Times(int n) => n == 1 ? "once" : n == 2 ? "twice" : $"{n} times";
+
+    private sealed class MachineModel
+    {
+        /// <summary>
+        /// The Machine ID as typed.
+        /// </summary>
+        [Required(ErrorMessage = "Enter the Machine ID from the product's License page.")]
+        [MaxLength(40)]
+        public string MachineId { get; set; } = "";
+    }
+}

@@ -1,0 +1,34 @@
+@page "/Error"
+@attribute [AllowAnonymous]
+@using System.Diagnostics
+
+<PageTitle>Error · EntitleForge Admin</PageTitle>
+
+<div class="empty">
+    <div class="empty-header">500</div>
+    <h1 class="empty-title">Something went wrong</h1>
+    <p class="empty-subtitle text-secondary">An error occurred while processing your request. The details are in the EntitleForge Admin log.</p>
+    @if (ShowRequestId)
+    {
+        <p class="text-secondary small">Request ID: <code>@RequestId</code></p>
+    }
+    <div class="empty-action"><a class="btn btn-primary" href="dashboard"><Icon Name="arrow-left" /> Back to the dashboard</a></div>
+</div>
+
+@code{
+    [CascadingParameter]
+    private HttpContext? HttpContext { get; set; }
+
+    /// <summary>
+    /// The id of the failed request, shown so it can be found in the logs.
+    /// </summary>
+    [PersistentState]
+    public string? RequestId { get; set; }
+
+    private bool ShowRequestId => !string.IsNullOrEmpty(RequestId);
+
+    protected override void OnInitialized()
+    {
+        RequestId ??= Activity.Current?.Id ?? HttpContext?.TraceIdentifier;
+    }
+}

@@ -1,0 +1,83 @@
+@page "/dashboard"
+@inject IDbContextFactory<AdminDbContext> DbFactory
+
+<PageTitle>Dashboard · EntitleForge Admin</PageTitle>
+
+<PageHeader Title="Dashboard">
+    <Pretitle>Overview</Pretitle>
+    <ChildContent>
+        <AuthorizeView Policy="@Policies.IssueLicenses" Context="auth">
+            <a class="btn btn-primary" href="licenses/new"><Icon Name="plus" /> Issue license</a>
+        </AuthorizeView>
+    </ChildContent>
+</PageHeader>
+
+<div class="row row-deck row-cards mb-3">
+    <Kpi IconName="package" Color="primary" Value="@_rows.Count(r => !r.Archived)" Label="Products" Href="products" />
+    <Kpi IconName="users" Color="azure" Value="@_customers" Label="Customers" Href="customers" />
+    <Kpi IconName="license" Color="green" Value="@_rows.Sum(r => r.Active)" Label="Active licenses" Href="licenses?state=Active" />
+    <Kpi IconName="clock" Color="yellow" Value="@_rows.Sum(r => r.ExpiringSoon)" Label="Expiring in 30 days" Href="licenses" />
+</div>
+
+<div class="card mb-3">
+    <div class="card-header">
+        <h3 class="card-title">Products</h3>
+        <div class="card-actions">
+            <AuthorizeView Policy="@Policies.ManageCatalog" Context="auth">
+                <a class="btn btn-sm" href="products/new"><Icon Name="plus" /> New product</a>
+            </AuthorizeView>
+        </div>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-vcenter card-table">
+            <thead><tr><th>Product</th><th class="text-end">Features</th><th class="text-end">Active</th><th class="text-end">Expiring (30d)</th><th class="text-end">Revoked</th><th class="text-end">Total issued</th><th class="w-1"></th></tr></thead>
+            <tbody>
+                @foreach (var r in _rows)
+                {
+                    <tr class="@(r.Archived ? "opacity-50" : "")">
+                        <td><a href="products/@r.Id">@r.Name</a> @if (r.Archived) { <span class="badge bg-secondary-lt ms-1">archived</span> }</td>
+                        <td class="text-end">@r.Features</td>
+                        <td class="text-end">@r.Active</td>
+                        <td class="text-end">@r.ExpiringSoon</td>
+                        <td class="text-end">@r.Revoked</td>
+                        <td class="text-end">@r.Total</td>
+                        <td>@if (!r.Archived) { <AuthorizeView Policy="@Policies.IssueLicenses" Context="auth"><a class="btn btn-sm" href="licenses/new?productId=@r.Id">Issue</a></AuthorizeView> }</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header">
+        <h3 class="card-title">Recently issued</h3>
+        <div class="card-actions"><a href="licenses" class="btn btn-sm">All licenses</a></div>
+    </div>
+    <LicenseTable Licenses="_recent" />
+</div>
+
+@code {
+    private sealed record Row(ushort Id, string Name, bool Archived, int Features, int Active, int ExpiringSoon, int Revoked, int Total);
+
+    private List<Row> _rows = [];
+    private int _customers;
+    private List<IssuedLicense> _recent = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        var now = DateTime.UtcNow;
+        var soon = now.AddDays(30);
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _customers = await db.Customers.CountAsync();
+        _rows = await db.Products.AsNoTracking().OrderBy(p => p.IsArchived).ThenBy(p => p.Name)
+            .Select(p => new Row(p.Id, p.Name, p.IsArchived,
+                p.Features.Count(f => !f.IsRetired),
+                p.Licenses.Count(l => l.RevokedUtc == null && (l.ExpiresUtc == null || l.ExpiresUtc > now)),
+                p.Licenses.Count(l => l.RevokedUtc == null && l.ExpiresUtc > now && l.ExpiresUtc <= soon),
+                p.Licenses.Count(l => l.RevokedUtc != null),
+                p.Licenses.Count))
+            .ToListAsync();
+        _recent = await db.Licenses.ForDisplay().OrderByDescending(l => l.IssuedUtc).Take(10).ToListAsync();
+    }
+}

@@ -1,0 +1,16 @@
+@* A Tabler Icons outline icon: <Icon Name="key" />. Sizes: Class="icon-sm|icon-md|icon-lg". *@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+     stroke-linecap="round" stroke-linejoin="round" class="icon @Class" aria-hidden="true" focusable="false">@((MarkupString)Path)</svg>
+
+@code {
+    /// <summary>
+    /// The Tabler icon name, such as "key".
+    /// </summary>
+    [Parameter, EditorRequired] public string Name { get; set; } = "";
+    /// <summary>
+    /// Extra CSS classes, such as "icon-sm".
+    /// </summary>
+    [Parameter] public string? Class { get; set; }
+
+    private string Path => TablerIcons.Paths.TryGetValue(Name, out var p) ? p : throw new ArgumentException($"Unknown icon '{Name}'. Add it to TablerIcons.cs.");
+}

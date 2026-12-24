@@ -1,0 +1,44 @@
+@page "/products"
+@inject ProductService ProductSvc
+
+<PageTitle>Products · EntitleForge Admin</PageTitle>
+
+<PageHeader Title="Products">
+    <Pretitle>Catalog</Pretitle>
+    <Subtitle>Each product has its own features, editions (tiers) and signing keys. A key issued for one product is rejected by every other.</Subtitle>
+    <ChildContent>
+        <AuthorizeView Policy="@Policies.ManageCatalog" Context="auth">
+            <a class="btn btn-primary" href="products/new"><Icon Name="plus" /> New product</a>
+        </AuthorizeView>
+    </ChildContent>
+</PageHeader>
+
+<div class="row row-deck row-cards">
+    @foreach (var p in _products)
+    {
+        <div class="col-md-6 col-lg-4">
+            <a class="card card-link @(p.IsArchived ? "opacity-50" : "")" href="products/@p.Id">
+                <div class="card-body">
+                    <div class="d-flex align-items-center mb-3">
+                        <span class="avatar bg-primary-lt me-3"><Icon Name="package" /></span>
+                        <div class="flex-fill">
+                            <h3 class="card-title mb-0">@p.Name</h3>
+                            <div class="text-secondary small"><code>@p.Code</code> · #@p.Id</div>
+                        </div>
+                        @if (p.IsArchived) { <span class="badge bg-secondary-lt">archived</span> }
+                    </div>
+                    @if (!string.IsNullOrWhiteSpace(p.Description)) { <p class="text-secondary">@p.Description</p> }
+                    <div class="d-flex gap-3 small">
+                        <span><Icon Name="list-details" Class="icon-sm text-secondary" /> <strong>@p.Features.Count(f => !f.IsRetired)</strong> features</span>
+                        <span><Icon Name="stack-2" Class="icon-sm text-secondary" /> <strong>@p.Editions.Count(e => !e.IsRetired)</strong> editions</span>
+                    </div>
+                </div>
+            </a>
+        </div>
+    }
+</div>
+
+@code {
+    private List<Product> _products = [];
+    protected override async Task OnInitializedAsync() => _products = await ProductSvc.GetAllAsync();
+}

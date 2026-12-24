@@ -1,0 +1,92 @@
+@page "/Account/Login"
+@attribute [AllowAnonymous]
+@inject SignInManager<AdminUser> SignIn
+@inject UserManager<AdminUser> Users
+@inject UserAdminService UserAdmin
+@inject NavigationManager Nav
+@inject ILogger<Login> Logger
+
+<PageTitle>Sign in · EntitleForge Admin</PageTitle>
+
+<h1 class="h2 text-center mb-4">Sign in to your account</h1>
+
+@if (_error is not null)
+{
+    <div class="alert alert-danger" role="alert">
+        <div class="alert-icon"><Icon Name="alert-circle" Class="alert-icon" /></div>
+        <div>@_error</div>
+    </div>
+}
+
+<EditForm Model="Input!" method="post" OnValidSubmit="SignInAsync" FormName="login">
+    <DataAnnotationsValidator />
+    <div class="mb-3">
+        <label class="form-label" for="username">User name</label>
+        <div class="input-icon">
+            <span class="input-icon-addon"><Icon Name="user" /></span>
+            <InputText id="username" class="form-control" @bind-Value="Input!.UserName" autocomplete="username" autofocus />
+        </div>
+        <ValidationMessage For="() => Input!.UserName" />
+    </div>
+    <div class="mb-3">
+        <label class="form-label" for="password">Password</label>
+        <div class="input-icon">
+            <span class="input-icon-addon"><Icon Name="lock" /></span>
+            <InputText id="password" type="password" class="form-control" @bind-Value="Input!.Password" autocomplete="current-password" />
+        </div>
+        <ValidationMessage For="() => Input!.Password" />
+    </div>
+    <div class="form-footer">
+        <button class="btn btn-primary w-100" type="submit">Sign in</button>
+    </div>
+</EditForm>
+<p class="text-center text-secondary small mt-3 mb-0">Forgot your password? Ask an Administrator to reset it.</p>
+
+@code {
+    [CascadingParameter] private HttpContext HttpContext { get; set; } = default!;
+    [SupplyParameterFromForm] private InputModel? Input { get; set; }
+    [SupplyParameterFromQuery] private string? ReturnUrl { get; set; }
+
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Input ??= new();
+        if (HttpMethods.IsGet(HttpContext.Request.Method) && !await UserAdmin.AnyUsersAsync())
+            Nav.NavigateTo("Account/Setup");
+    }
+
+    private async Task SignInAsync()
+    {
+        var name = Input!.UserName.Trim();
+        var result = await SignIn.PasswordSignInAsync(name, Input!.Password, isPersistent: false, lockoutOnFailure: true);
+        if (result.Succeeded)
+        {
+            if (await Users.FindByNameAsync(name) is { } user)
+            {
+                user.LastSignInUtc = DateTime.UtcNow;
+                await Users.UpdateAsync(user);
+            }
+            Logger.LogInformation("{User} signed in", name);
+            Nav.NavigateTo(Account.ReturnUrl.Safe(ReturnUrl));
+            return;
+        }
+
+        Logger.LogWarning("Failed sign-in for {User} ({Reason})", name, result.IsLockedOut ? "locked out" : "bad credentials");
+        _error = result.IsLockedOut
+            ? "This account is locked or disabled. After too many failed attempts it unlocks after 15 minutes, or an Administrator can unlock it."
+            : "Incorrect user name or password.";
+    }
+
+    private sealed class InputModel
+    {
+        /// <summary>
+        /// The user name.
+        /// </summary>
+        [Required(ErrorMessage = "Enter your user name.")] public string UserName { get; set; } = "";
+        /// <summary>
+        /// The password.
+        /// </summary>
+        [Required(ErrorMessage = "Enter your password.")] public string Password { get; set; } = "";
+    }
+}

@@ -1,0 +1,160 @@
+@inject ProductService ProductSvc
+@inject IDbContextFactory<AdminDbContext> DbFactory
+@inject CurrentUser Me
+
+<div class="row row-cards mb-3">
+    <div class="col-lg-7">
+        <div class="card">
+            <div class="card-header"><h3 class="card-title">Details</h3></div>
+            <AuthorizeView Policy="@Policies.ManageCatalog" Context="auth">
+                <NotAuthorized>
+                    <div class="card-body">
+                        <div class="datagrid">
+                            <div class="datagrid-item"><div class="datagrid-title">Name</div><div class="datagrid-content">@Product.Name</div></div>
+                            <div class="datagrid-item"><div class="datagrid-title">Code</div><div class="datagrid-content"><code>@Product.Code</code></div></div>
+                            <div class="datagrid-item"><div class="datagrid-title">App namespace</div><div class="datagrid-content"><code>@Product.ClientNamespace</code></div></div>
+                            <div class="datagrid-item"><div class="datagrid-title">Archived</div><div class="datagrid-content">@(Product.IsArchived ? "Yes" : "No")</div></div>
+                            <div class="datagrid-item"><div class="datagrid-title">Online license check</div><div class="datagrid-content">@(Product.OnlineCheckEnabled ? $"Every {Product.OnlineCheckIntervalHours} h, {Product.OnlineCheckGraceDays} days offline" : "Off")</div></div>
+                            <div class="datagrid-item"><div class="datagrid-title">Description</div><div class="datagrid-content">@(Product.Description ?? "—")</div></div>
+                        </div>
+                    </div>
+                </NotAuthorized>
+                <Authorized>
+                    <div class="card-body">
+                        <div class="mb-3 row">
+                            <label class="col-md-3 col-form-label" for="o-name">Name</label>
+                            <div class="col"><input id="o-name" class="form-control" @bind="_edit.Name" /></div>
+                        </div>
+                        <div class="mb-3 row">
+                            <span class="col-md-3 col-form-label">Code</span>
+                            <div class="col pt-md-2"><code>@Product.Code</code> <span class="text-secondary small">(permanent)</span></div>
+                        </div>
+                        <div class="mb-3 row">
+                            <label class="col-md-3 col-form-label" for="o-ns">App namespace</label>
+                            <div class="col"><input id="o-ns" class="form-control font-monospace" @bind="_edit.ClientNamespace" /></div>
+                        </div>
+                        <div class="mb-3 row">
+                            <label class="col-md-3 col-form-label" for="o-desc">Description</label>
+                            <div class="col"><textarea id="o-desc" class="form-control" rows="2" @bind="_edit.Description"></textarea></div>
+                        </div>
+                        <div class="row">
+                            <span class="col-md-3 col-form-label">Archived</span>
+                            <div class="col pt-md-2">
+                                <label class="form-check form-switch">
+                                    <input class="form-check-input" type="checkbox" @bind="_edit.IsArchived" />
+                                    <span class="form-check-label">Hide from the Issue form</span>
+                                </label>
+                            </div>
+                        </div>
+                        <div class="hr-text">Online license check</div>
+                        <div class="mb-3 row">
+                            <span class="col-md-3 col-form-label">Check online</span>
+                            <div class="col pt-md-2">
+                                <label class="form-check form-switch">
+                                    <input class="form-check-input" type="checkbox" @bind="_edit.OnlineCheckEnabled" />
+                                    <span class="form-check-label">Apps confirm their license with this server, so a revoked key stops working</span>
+                                </label>
+                                <small class="form-hint">
+                                    Without it, keys are only checked offline: revoking a license has no effect where it is already installed.
+                                    Takes effect in app builds made from the regenerated <a href="products/@Product.Id/integration">ProductLicense.cs</a>.
+                                </small>
+                            </div>
+                        </div>
+                        @if (_edit.OnlineCheckEnabled)
+                        {
+                            <div class="mb-3 row">
+                                <label class="col-md-3 col-form-label" for="o-int">Check every</label>
+                                <div class="col-auto">
+                                    <div class="input-group">
+                                        <input id="o-int" type="number" min="1" max="2160" class="form-control" style="width:7rem" @bind="_edit.OnlineCheckIntervalHours" />
+                                        <span class="input-group-text">hours</span>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="row">
+                                <label class="col-md-3 col-form-label" for="o-grace">Works offline for</label>
+                                <div class="col">
+                                    <div class="input-group" style="max-width:12rem">
+                                        <input id="o-grace" type="number" min="1" max="365" class="form-control" @bind="_edit.OnlineCheckGraceDays" />
+                                        <span class="input-group-text">days</span>
+                                    </div>
+                                    <small class="form-hint">If the app can't reach the server for this long, its premium features lock until a check succeeds.</small>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                    <div class="card-footer d-flex align-items-center gap-3 justify-content-end">
+                        @if (_message is not null) { <span class="@(_isError ? "text-danger" : "text-success")">@_message</span> }
+                        <button class="btn btn-primary" @onclick="SaveAsync">Save</button>
+                    </div>
+                </Authorized>
+            </AuthorizeView>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="card">
+            <div class="card-header"><h3 class="card-title">At a glance</h3></div>
+            <div class="card-body">
+                <div class="datagrid">
+                    <div class="datagrid-item"><div class="datagrid-title">Features</div><div class="datagrid-content">@string.Join(", ", Product.Features.Where(f => !f.IsRetired).Select(f => f.Name))</div></div>
+                    <div class="datagrid-item"><div class="datagrid-title">Editions</div><div class="datagrid-content">@string.Join(", ", Product.Editions.Where(e => !e.IsRetired).Select(e => e.Name))</div></div>
+                    <div class="datagrid-item">
+                        <div class="datagrid-title">Active key</div>
+                        <div class="datagrid-content">
+                            @if (Product.SigningKeys.FirstOrDefault(k => k.IsActive) is { } k)
+                            {
+                                <span>#@k.Id @k.Name</span>
+                            }
+                            else { <span class="text-danger">none</span> }
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header"><h3 class="card-title">Licenses</h3></div>
+    <LicenseTable Licenses="_licenses" ShowProduct="false" />
+</div>
+
+@code {
+    /// <summary>
+    /// The product to show and edit.
+    /// </summary>
+    [Parameter, EditorRequired] public Product Product { get; set; } = null!;
+    /// <summary>
+    /// Raised after a change, so the page reloads the product.
+    /// </summary>
+    [Parameter] public EventCallback Changed { get; set; }
+
+    private Product _edit = new();
+    private List<IssuedLicense> _licenses = [];
+    private string? _message;
+    private bool _isError;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _edit = new Product { Id = Product.Id, Name = Product.Name, ClientNamespace = Product.ClientNamespace, Description = Product.Description, IsArchived = Product.IsArchived,
+            OnlineCheckEnabled = Product.OnlineCheckEnabled, OnlineCheckIntervalHours = Product.OnlineCheckIntervalHours, OnlineCheckGraceDays = Product.OnlineCheckGraceDays };
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _licenses = await db.Licenses.Where(l => l.ProductId == Product.Id).ForDisplay().OrderByDescending(l => l.IssuedUtc).ToListAsync();
+    }
+
+    private async Task SaveAsync()
+    {
+        try
+        {
+            await Me.RequireAsync(Policies.ManageCatalog);
+            await ProductSvc.UpdateDetailsAsync(_edit);
+            _message = _edit.OnlineCheckEnabled != Product.OnlineCheckEnabled
+                || (_edit.OnlineCheckEnabled && (_edit.OnlineCheckIntervalHours != Product.OnlineCheckIntervalHours || _edit.OnlineCheckGraceDays != Product.OnlineCheckGraceDays))
+                ? "Saved. Regenerate ProductLicense.cs for the change to reach the app." : "Saved";
+            _isError = false;
+            await Changed.InvokeAsync();
+        }
+        catch (Exception ex) when (ex is ArgumentException or UnauthorizedAccessException) { _message = ex.Message; _isError = true; }
+    }
+}

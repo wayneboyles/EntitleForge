@@ -1,0 +1,273 @@
+@page "/admin/api-keys"
+@attribute [Authorize(Policy = Policies.ManageApiKeys)]
+@using EntitleForge.Admin.Api.Authentication
+@inject ApiKeyService Keys
+@inject ProductService ProductSvc
+@inject CurrentUser Me
+@inject IJSRuntime JS
+@inject NavigationManager Nav
+
+<PageTitle>API keys · EntitleForge Admin</PageTitle>
+
+<PageHeader Title="API keys">
+    <Pretitle>Administration</Pretitle>
+    <Subtitle>Let other systems, such as your checkout, issue licenses without anyone signing in. Each key has its own permissions, products and allowed source addresses.</Subtitle>
+</PageHeader>
+
+@if (_newKey is not null)
+{
+    <div class="alert alert-success alert-dismissible" role="alert">
+        <div class="alert-icon"><Icon Name="key" Class="alert-icon" /></div>
+        <div class="flex-fill">
+            <h4 class="alert-heading">Copy this key now. It won't be shown again.</h4>
+            <div class="alert-description">
+                Only a hash is stored. Put it in the calling system's secret store (not in source code or client-side JavaScript).
+                <div class="input-group mt-2">
+                    <input class="form-control font-monospace" readonly value="@_newKey" aria-label="New API key" />
+                    <button class="btn" @onclick="CopyAsync"><Icon Name="@(_copied ? "check" : "copy")" /> @(_copied ? "Copied" : "Copy")</button>
+                </div>
+            </div>
+        </div>
+        <button type="button" class="btn-close" aria-label="Close" @onclick="() => _newKey = null"></button>
+    </div>
+}
+
+@if (_message is not null)
+{
+    <div class="alert @(_isError ? "alert-danger" : "alert-success") alert-dismissible" role="alert">
+        <div class="alert-icon"><Icon Name="@(_isError ? "alert-circle" : "check")" Class="alert-icon" /></div>
+        <div>@_message</div>
+        <button type="button" class="btn-close" aria-label="Close" @onclick="() => _message = null"></button>
+    </div>
+}
+
+<div class="card mb-3">
+    <div class="table-responsive">
+        <table class="table table-vcenter card-table">
+            <thead><tr><th>Name</th><th>Key</th><th>Permissions</th><th>Products</th><th>Allowed from</th><th>Last used</th><th>Status</th><th class="w-1"></th></tr></thead>
+            <tbody>
+                @foreach (var c in _clients)
+                {
+                    var usable = c.IsUsableAt(DateTime.UtcNow);
+                    <tr class="@(usable ? "" : "opacity-50")">
+                        <td>
+                            <div class="fw-bold">@c.Name</div>
+                            <div class="text-secondary small">by @(c.CreatedBy ?? "?") on @c.CreatedUtc.ToLocalTime().ToString("yyyy-MM-dd")</div>
+                        </td>
+                        <td><code>lak_@(c.KeyPrefix)_…</code></td>
+                        <td>
+                            @foreach (var s in ScopeList.Where(s => c.Scopes.HasFlag(s.Scope)))
+                            {
+                                <span class="badge bg-blue-lt me-1">@s.Label</span>
+                            }
+                        </td>
+                        <td>@(c.AllProducts ? "All" : string.Join(", ", c.ProductIds.Select(ProductName)))</td>
+                        <td class="small">@(c.AllowedNetworks.Count == 0 ? "Anywhere" : string.Join(", ", c.AllowedNetworks))</td>
+                        <td class="text-secondary small">
+                            @if (c.LastUsedUtc is { } used) { @used.ToLocalTime().ToString("yyyy-MM-dd HH:mm") <br /> @c.LastUsedFrom } else { <span>never</span> }
+                        </td>
+                        <td>
+                            @if (c.RevokedUtc is not null) { <span class="status status-red"><span class="status-dot"></span> Revoked</span> }
+                            else if (!usable) { <span class="status status-yellow"><span class="status-dot"></span> Expired</span> }
+                            else
+                            {
+                                <span class="status status-green"><span class="status-dot"></span> Active</span>
+                                @if (c.ExpiresUtc is { } exp) { <div class="text-secondary small">until @exp.ToLocalTime().ToString("yyyy-MM-dd")</div> }
+                            }
+                        </td>
+                        <td>
+                            @if (c.RevokedUtc is null)
+                            {
+                                @if (_confirmRevoke == c.Id)
+                                {
+                                    <div class="btn-list flex-nowrap">
+                                        <button class="btn btn-sm btn-danger" @onclick="() => RevokeAsync(c)">Yes, revoke</button>
+                                        <button class="btn btn-sm" @onclick="() => _confirmRevoke = null">Cancel</button>
+                                    </div>
+                                }
+                                else { <button class="btn btn-sm btn-outline-danger" @onclick="() => _confirmRevoke = c.Id"><Icon Name="ban" /> Revoke</button> }
+                            }
+                        </td>
+                    </tr>
+                }
+                @if (_clients.Count == 0)
+                {
+                    <tr><td colspan="8" class="text-secondary text-center py-4">No API keys yet.</td></tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="row row-cards">
+    <div class="col-lg-7">
+        <div class="card">
+            <div class="card-header"><h3 class="card-title"><Icon Name="plus" Class="me-2" /> Create an API key</h3></div>
+            <div class="card-body">
+                <div class="mb-3">
+                    <label class="form-label required" for="k-name">Name</label>
+                    <input id="k-name" class="form-control" placeholder="e.g. Web store checkout" @bind="_request.Name" />
+                    <small class="form-hint">Which system uses it. Licenses it issues show "api:<em>name</em>" as the issuer.</small>
+                </div>
+                <div class="mb-3">
+                    <span class="form-label">Permissions</span>
+                    @foreach (var s in ScopeList)
+                    {
+                        <label class="form-check">
+                            <input class="form-check-input" type="checkbox" checked="@_request.Scopes.HasFlag(s.Scope)" @onchange="e => ToggleScope(s.Scope, (bool)e.Value!)" />
+                            <span class="form-check-label"><strong>@s.Label</strong> <span class="text-secondary">— @s.Description</span></span>
+                        </label>
+                    }
+                    <small class="form-hint">A checkout needs only "Issue" and "Read". Grant "Revoke" only to a system that handles refunds.</small>
+                </div>
+                <div class="mb-3">
+                    <span class="form-label">Products</span>
+                    <label class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" @bind="_request.AllProducts" />
+                        <span class="form-check-label">All products, including ones added later</span>
+                    </label>
+                    @if (!_request.AllProducts)
+                    {
+                        <div class="ms-4">
+                            @foreach (var p in _products)
+                            {
+                                <label class="form-check form-check-inline">
+                                    <input class="form-check-input" type="checkbox" checked="@_request.ProductIds.Contains(p.Id)" @onchange="e => ToggleProduct(p.Id, (bool)e.Value!)" />
+                                    <span class="form-check-label">@p.Name</span>
+                                </label>
+                            }
+                        </div>
+                    }
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="k-nets">Allowed source addresses <span class="form-label-description">optional</span></label>
+                    <textarea id="k-nets" class="form-control font-monospace" rows="2" placeholder="@("203.0.113.10\n10.20.0.0/16")" @bind="_request.AllowedNetworks"></textarea>
+                    <small class="form-hint">Your checkout server's address or range, one per line. The key is refused from anywhere else. Empty means any address.</small>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="k-exp">Expires</label>
+                    <select id="k-exp" class="form-select" @bind="_expiry">
+                        <option value="never">Never</option>
+                        <option value="90">In 90 days</option>
+                        <option value="365">In 1 year</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="form-label" for="k-notes">Notes <span class="form-label-description">optional</span></label>
+                    <input id="k-notes" class="form-control" @bind="_request.Notes" />
+                </div>
+            </div>
+            <div class="card-footer text-end">
+                <button class="btn btn-primary" @onclick="CreateAsync"><Icon Name="key" /> Create key</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="card">
+            <div class="card-header"><h3 class="card-title"><Icon Name="api" Class="me-2" /> Calling the API</h3></div>
+            <div class="card-body">
+                <p class="text-secondary small">
+                    Call it from your checkout's <strong>server</strong> once the payment succeeds (for example in the payment provider's
+                    webhook handler), never from the browser. Send the key as a Bearer token over HTTPS.
+                </p>
+                <pre class="small mb-3">POST @(Nav.BaseUri)api/v1/licenses
+Authorization: Bearer lak_…
+Content-Type: application/json
+
+{
+  "product": "@(_products.FirstOrDefault()?.Code ?? "acme-ops")",
+  "edition": "@(_products.FirstOrDefault()?.Editions.FirstOrDefault()?.Name ?? "Full")",
+  "customer": { "name": "Contoso Ltd", "email": "it@contoso.com" },
+  "validDays": 365,
+  "externalReference": "order-1042-line-1"
+}</pre>
+                <p class="text-secondary small mb-2">
+                    The response (201) contains the signed <code>key</code> to show on the thank-you page or email to the buyer.
+                    <code>externalReference</code> is required and makes retries safe: sending the same one again returns the
+                    same license (200) instead of a new one.
+                </p>
+                <p class="text-secondary small mb-0">
+                    Other endpoints: <code>GET /api/v1/licenses/{id}</code>, <code>GET /api/v1/licenses?externalReference=…</code>,
+                    <code>POST /api/v1/licenses/{id}/revoke</code>, <code>GET /api/v1/products</code>.
+                    Full description: <a href="openapi/v1.json" target="_blank">OpenAPI document</a>.
+                </p>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private sealed record ScopeInfo(ApiScopes Scope, string Label, string Description);
+
+    private static readonly ScopeInfo[] ScopeList =
+    [
+        new(ApiScopes.IssueLicenses, "Issue", "create licenses"),
+        new(ApiScopes.ReadLicenses, "Read", "look up licenses, including key text"),
+        new(ApiScopes.RevokeLicenses, "Revoke", "revoke licenses, e.g. on a refund"),
+        new(ApiScopes.ReadCatalog, "Catalog", "list products, editions and features"),
+    ];
+
+    private List<ApiClient> _clients = [];
+    private List<Product> _products = [];
+    private NewApiClient _request = new();
+    private string _expiry = "never";
+    private string? _newKey, _message;
+    private bool _isError, _copied;
+    private int? _confirmRevoke;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _products = await ProductSvc.GetAllAsync(includeArchived: false);
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync() => _clients = await Keys.ListAsync();
+
+    private string ProductName(ushort id) => _products.FirstOrDefault(p => p.Id == id)?.Name ?? $"#{id}";
+
+    private void ToggleScope(ApiScopes scope, bool on) => _request.Scopes = on ? _request.Scopes | scope : _request.Scopes & ~scope;
+
+    private void ToggleProduct(ushort id, bool on)
+    {
+        if (on && !_request.ProductIds.Contains(id)) _request.ProductIds.Add(id);
+        if (!on) _request.ProductIds.Remove(id);
+    }
+
+    private async Task CreateAsync()
+    {
+        try
+        {
+            var by = await Me.RequireAsync(Policies.ManageApiKeys);
+            _request.ExpiresUtc = _expiry == "never" ? null : DateTime.UtcNow.Date.AddDays(int.Parse(_expiry) + 1);
+            var (client, key) = await Keys.CreateAsync(_request, by);
+            _newKey = key;
+            _copied = false;
+            _message = null;
+            _request = new();
+            _expiry = "never";
+            await LoadAsync();
+        }
+        catch (Exception ex) when (ex is ArgumentException or UnauthorizedAccessException)
+        {
+            _message = ex.Message; _isError = true;
+        }
+    }
+
+    private async Task RevokeAsync(ApiClient c)
+    {
+        try
+        {
+            await Keys.RevokeAsync(c.Id, await Me.RequireAsync(Policies.ManageApiKeys));
+            _message = $"Revoked \"{c.Name}\". Calls with it are refused from now on."; _isError = false;
+        }
+        catch (Exception ex) when (ex is ArgumentException or UnauthorizedAccessException) { _message = ex.Message; _isError = true; }
+        _confirmRevoke = null;
+        await LoadAsync();
+    }
+
+    private async Task CopyAsync()
+    {
+        try { await JS.InvokeVoidAsync("copyText", _newKey); _copied = true; } catch (JSException) { }
+    }
+}

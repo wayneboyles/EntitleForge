@@ -1,0 +1,176 @@
+using System.Net;
+using System.Threading.RateLimiting;
+
+using EntitleForge.Admin.Api;
+using EntitleForge.Admin.Data;
+using EntitleForge.Admin.Data.Entities;
+using EntitleForge.Admin.Email;
+
+using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.EntityFrameworkCore;
+
+namespace EntitleForge.Admin.Portal;
+
+/// <summary>
+/// Sets up the customer portal: its settings, email, sign-in services, cookie, policy, rate limiting and endpoints.
+/// </summary>
+public static class PortalSetup
+{
+    /// <summary>
+    /// Adds the customer portal's services.
+    /// </summary>
+    /// <param name="services">The app's services.</param>
+    /// <param name="configuration">The app's configuration; settings are read from its "Portal" and "Email" sections.</param>
+    /// <param name="dataDir">The admin data folder, where mail is written when no SMTP server is set.</param>
+    /// <returns>The same service collection.</returns>
+    public static IServiceCollection AddCustomerPortal(this IServiceCollection services, IConfiguration configuration, string dataDir)
+    {
+        services.Configure<PortalOptions>(configuration.GetSection("Portal"));
+        var options = configuration.GetSection("Portal").Get<PortalOptions>() ?? new PortalOptions();
+
+        services.Configure<EmailOptions>(configuration.GetSection("Email"));
+        services.PostConfigure<EmailOptions>(o => o.PickupDirectory = string.IsNullOrWhiteSpace(o.PickupDirectory)
+            ? Path.Combine(dataDir, "mail-outbox")
+            : Path.GetFullPath(Environment.ExpandEnvironmentVariables(o.PickupDirectory)));
+        if (string.IsNullOrWhiteSpace(configuration["Email:Smtp:Host"]))
+            services.AddSingleton<IEmailSender, PickupDirectoryEmailSender>();
+        else
+            services.AddSingleton<IEmailSender, SmtpEmailSender>();
+
+        services.AddSingleton<PortalSignInQueue>();
+        services.AddSingleton<PortalSignInService>();
+        services.AddSingleton<PortalActivityLog>();
+        services.AddHostedService<PortalSignInWorker>();
+
+        // Customers get their own cookie, separate from staff accounts: a customer session can never open the admin
+        // pages, and the admin's sign-in is not a customer session.
+        services.AddAuthentication().AddCookie(PortalDefaults.Scheme, o =>
+        {
+            o.Cookie.Name = ".LicensePortal.Auth";
+            o.Cookie.Path = "/portal";
+            o.Cookie.HttpOnly = true;
+            o.Cookie.SameSite = SameSiteMode.Lax; // so a link to the portal from an email client arrives signed in
+            o.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+            o.ExpireTimeSpan = TimeSpan.FromHours(options.SessionHours);
+            o.SlidingExpiration = false;
+            o.LoginPath = "/portal/sign-in";
+            o.AccessDeniedPath = "/portal/sign-in";
+            o.ReturnUrlParameter = "_"; // the portal has one page to go back to
+        });
+
+        services.AddAuthorizationBuilder().AddPolicy(PortalDefaults.Policy, p => p
+            .AddAuthenticationSchemes(PortalDefaults.Scheme).RequireAuthenticatedUser().RequireClaim(PortalDefaults.EmailClaim));
+
+        services.AddRateLimiter(o =>
+        {
+            // Form posts only; viewing the pages isn't limited.
+            o.AddPolicy(PortalDefaults.RateLimitPolicy, ctx => HttpMethods.IsPost(ctx.Request.Method)
+                ? RateLimitPartition.GetFixedWindowLimiter(ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                    _ => new FixedWindowRateLimiterOptions { PermitLimit = options.SignInPostsPerMinute, Window = TimeSpan.FromMinutes(1) })
+                : RateLimitPartition.GetNoLimiter("view"));
+            // A message of its own, so the portal's "page not found" page doesn't take its place.
+            o.OnRejected = async (context, ct) =>
+            {
+                if (IsPortal(context.HttpContext))
+                    await context.HttpContext.Response.WriteAsync("Too many attempts. Wait a minute, then go back and try again.", ct);
+            };
+        });
+        return services;
+    }
+
+    /// <summary>
+    /// Checks whether a request is for the customer portal.
+    /// </summary>
+    /// <param name="ctx">The request.</param>
+    /// <returns>True for paths under /portal.</returns>
+    public static bool IsPortal(HttpContext ctx) => ctx.Request.Path.StartsWithSegments("/portal");
+
+    /// <summary>
+    /// Middleware that must run early: trusted proxy headers; the API and portal ports serve only the API or the portal;
+    /// the portal requires HTTPS from other machines and is never cached.
+    /// </summary>
+    /// <param name="app">The app.</param>
+    /// <returns>The same app.</returns>
+    public static WebApplication UsePublicEndpointGuards(this WebApplication app)
+    {
+        var api = app.Configuration.GetSection("Api").Get<ApiOptions>() ?? new ApiOptions();
+        var portal = app.Configuration.GetSection("Portal").Get<PortalOptions>() ?? new PortalOptions();
+        if (api.KnownProxies.Length > 0) app.UseForwardedHeaders();
+
+        app.Use(async (ctx, next) =>
+        {
+            var path = ctx.Request.Path;
+            // Ports are checked by the port the connection arrived on, which a caller can't fake (unlike the Host header).
+            var port = ctx.Connection.LocalPort;
+            bool onApiPort = api.Port == port, onPortalPort = portal.Enabled && portal.Port == port;
+            if ((onApiPort || onPortalPort)
+                && !(onApiPort && path.StartsWithSegments("/api"))
+                && !(onPortalPort && (IsPortal(ctx) || IsStyleOrScript(path))))
+            {
+                ctx.Response.StatusCode = StatusCodes.Status404NotFound;
+                return;
+            }
+
+            if (IsPortal(ctx))
+            {
+                if (!portal.Enabled)
+                {
+                    ctx.Response.StatusCode = StatusCodes.Status404NotFound;
+                    return;
+                }
+                var remote = ctx.Connection.RemoteIpAddress;
+                if (portal.RequireHttps && !ctx.Request.IsHttps && !(remote is not null && IPAddress.IsLoopback(remote)))
+                {
+                    ctx.Response.StatusCode = StatusCodes.Status400BadRequest;
+                    await ctx.Response.WriteAsync("The customer portal is only available over HTTPS.");
+                    return;
+                }
+                ctx.Response.Headers.CacheControl = "no-store"; // pages show license keys
+            }
+            await next();
+        });
+        return app;
+    }
+
+    // What the portal's pages load: Tabler, the app's style sheets and the Blazor script (not the /_blazor connection).
+    private static bool IsStyleOrScript(PathString path) =>
+        path.StartsWithSegments("/lib") || path.StartsWithSegments("/_framework")
+        || (path.Value is { } v && v.LastIndexOf('/') == 0 && v.EndsWith(".css", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// Maps the portal endpoints that are not pages: the license file download and sign-out.
+    /// </summary>
+    /// <param name="endpoints">The app's endpoint routes.</param>
+    /// <returns>The same endpoint route builder.</returns>
+    public static IEndpointRouteBuilder MapPortalEndpoints(this IEndpointRouteBuilder endpoints)
+    {
+        endpoints.MapGet("/portal/licenses/{id:guid}/download", async Task<IResult> (Guid id, HttpContext http, IDbContextFactory<AdminDbContext> dbFactory, PortalActivityLog activity) =>
+        {
+            var email = http.User.FindFirst(PortalDefaults.EmailClaim)!.Value;
+            await using var db = await dbFactory.CreateDbContextAsync();
+            var license = await PortalSignInService.LicensesFor(db, email).AsNoTracking().Include(l => l.Product)
+                .SingleOrDefaultAsync(l => l.Id == id && l.RevokedUtc == null && l.Key != "");
+            if (license is null) return TypedResults.NotFound(); // also for someone else's license: don't confirm it exists
+            await activity.RecordAsync(PortalActivityKind.LicenseDownloaded, email, http, license.Id, $"{license.Product.Name} license file");
+            var content = System.Text.Encoding.UTF8.GetBytes(license.Key + Environment.NewLine);
+            return TypedResults.File(content, "text/plain", $"{license.Product.Code}-license-{id.ToString("N")[..8]}.lic");
+        })
+        .RequireAuthorization(PortalDefaults.Policy)
+        .ExcludeFromDescription();
+
+        endpoints.MapPost("/portal/sign-out", async Task<IResult> (HttpContext http, IAntiforgery antiforgery, PortalActivityLog activity) =>
+        {
+            if (!await antiforgery.IsRequestValidAsync(http))
+                return TypedResults.BadRequest();
+            var result = await http.AuthenticateAsync(PortalDefaults.Scheme);
+            if (result.Principal?.FindFirst(PortalDefaults.EmailClaim)?.Value is { } email)
+                await activity.RecordAsync(PortalActivityKind.SignedOut, email, http);
+            await http.SignOutAsync(PortalDefaults.Scheme);
+            return TypedResults.LocalRedirect("~/portal/sign-in");
+        })
+        .DisableAntiforgery() // validated explicitly above
+        .ExcludeFromDescription();
+        return endpoints;
+    }
+}

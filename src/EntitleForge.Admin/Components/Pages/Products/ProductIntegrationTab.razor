@@ -1,0 +1,97 @@
+@using EntitleForge.Admin.Api
+@using Microsoft.Extensions.Options
+@inject IJSRuntime JS
+@inject NavigationManager Nav
+@inject IOptions<ApiOptions> ApiOptions
+
+@if (IsNew)
+{
+    <div class="alert alert-success" role="alert">
+        <div class="alert-icon"><Icon Name="circle-check" Class="alert-icon" /></div>
+        <div>
+            <h4 class="alert-heading">@Product.Name was created</h4>
+            <div class="alert-description">It has a Full edition and its own signing key. Add the file below to the app to connect it.</div>
+        </div>
+    </div>
+}
+
+@if (Product.OnlineCheckEnabled && string.IsNullOrWhiteSpace(ApiOptions.Value.PublicUrl))
+{
+    <div class="alert alert-warning" role="alert">
+        <div class="alert-icon"><Icon Name="alert-triangle" Class="alert-icon" /></div>
+        <div>
+            <h4 class="alert-heading">Set the address apps reach this server at</h4>
+            <div class="alert-description">
+                @Product.Name checks licenses online, but <code>Api:PublicUrl</code> is not set, so this file points apps at
+                <code>@ServerUrl</code> (this browser's address). Set it to the HTTPS address installed apps can reach, then download the file again.
+            </div>
+        </div>
+    </div>
+}
+
+<div class="row row-cards">
+    <div class="col-lg-8">
+        <div class="card">
+            <div class="card-header">
+                <h3 class="card-title"><Icon Name="code" Class="me-2" /> @ClientCodeGenerator.FileName</h3>
+                <div class="card-actions btn-list">
+                    <button class="btn btn-sm" @onclick="CopyAsync"><Icon Name="@(_copied ? "check" : "copy")" /> @(_copied ? "Copied" : "Copy")</button>
+                    <button class="btn btn-sm btn-primary" @onclick="DownloadAsync"><Icon Name="download" /> Download</button>
+                </div>
+            </div>
+            <div class="card-body">
+                <p class="text-secondary small">
+                    Holds the <code>Feature</code> enum and the product's definition: its id, code, edition and feature names and the public keys the app trusts.
+                    Regenerate it whenever you change features, editions or signing keys. It contains nothing secret.
+                </p>
+                <textarea class="form-control code-box" rows="22" readonly aria-label="Generated code">@_code</textarea>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-4">
+        <div class="card">
+            <div class="card-header"><h3 class="card-title">Connecting an app</h3></div>
+            <div class="card-body">
+                <ul class="steps steps-vertical steps-counter mb-0">
+                    <li class="step-item">Reference <code>EntitleForge</code> (the encrypted license store and <code>LicenseService</code>) and, for an
+                        ASP.NET Core app, <code>EntitleForge.AspNetCore</code> (the API gate and the Blazor components). Import the
+                        <code>EntitleForge.Hosting</code> and <code>EntitleForge.AspNetCore.Components</code> namespaces (in <code>_Imports.razor</code>).</li>
+                    <li class="step-item">Add this file to the app, with the namespace <code>@Product.ClientNamespace</code>.</li>
+                    <li class="step-item">In <code>Program.cs</code>: <code>builder.Services.AddLicensing(ProductLicense.Product, builder.Configuration);</code></li>
+                    <li class="step-item">Wrap the router in <code>&lt;CascadingLicenseState&gt;</code> and only render a page when
+                        <code>License.IsEnabled(RequiresFeatureAttribute.For(routeData.PageType))</code> (see DemoApp's <code>Routes.razor</code>).
+                        Then gate pages with <code>[RequiresFeature(Feature.X)]</code>, sections with <code>&lt;FeatureGate&gt;</code>
+                        and APIs with <code>.RequireFeature(Feature.X)</code>.</li>
+                    <li class="step-item">The license file goes in a folder named after the product code (<code>%ProgramData%\@Product.Code</code> or <code>/var/lib/@Product.Code</code>),
+                        so several products on one server never share a license.</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    /// <summary>
+    /// The product, with its features, editions and signing keys loaded.
+    /// </summary>
+    [Parameter, EditorRequired] public Product Product { get; set; } = null!;
+
+    private string _code = "";
+    private bool _copied;
+
+    private bool IsNew => new Uri(Nav.Uri).Query.Contains("new=1");
+
+    private string ServerUrl => ApiOptions.Value.PublicUrl is { Length: > 0 } url ? url : Nav.BaseUri;
+
+    protected override void OnParametersSet() => _code = ClientCodeGenerator.Generate(Product, ServerUrl);
+
+    private async Task CopyAsync()
+    {
+        try { await JS.InvokeVoidAsync("copyText", _code); _copied = true; } catch (JSException) { }
+    }
+
+    private async Task DownloadAsync()
+    {
+        try { await JS.InvokeVoidAsync("downloadText", ClientCodeGenerator.FileName, _code); } catch (JSException) { }
+    }
+}

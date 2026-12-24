@@ -1,0 +1,26 @@
+@* One sidebar entry: a Tabler nav-item whose link is highlighted on its page. *@
+<li class="nav-item">
+    <NavLink class="nav-link" href="@Href" Match="@(Exact ? NavLinkMatch.All : NavLinkMatch.Prefix)">
+        <span class="nav-link-icon"><Icon Name="@IconName" /></span>
+        <span class="nav-link-title">@Title</span>
+    </NavLink>
+</li>
+
+@code {
+    /// <summary>
+    /// Where the link goes.
+    /// </summary>
+    [Parameter, EditorRequired] public string Href { get; set; } = "";
+    /// <summary>
+    /// The Tabler icon to show.
+    /// </summary>
+    [Parameter, EditorRequired] public string IconName { get; set; } = "";
+    /// <summary>
+    /// The link text.
+    /// </summary>
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    /// <summary>
+    /// True to highlight the link only on exactly this address, not on pages below it.
+    /// </summary>
+    [Parameter] public bool Exact { get; set; }
+}

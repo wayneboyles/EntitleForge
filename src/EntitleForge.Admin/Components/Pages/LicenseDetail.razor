@@ -1,0 +1,276 @@
+@page "/licenses/{Id:guid}"
+@using Microsoft.Extensions.Options
+@inject IDbContextFactory<AdminDbContext> DbFactory
+@inject LicenseIssuer Issuer
+@inject IJSRuntime JS
+@inject CurrentUser Me
+@inject IOptions<PortalOptions> PortalOptions
+
+<PageTitle>License · EntitleForge Admin</PageTitle>
+
+@if (_license is null)
+{
+    <div class="page-header"><p class="text-secondary">@(_loaded ? "License not found." : "Loading…")</p></div>
+    return;
+}
+
+<PageHeader Title="@($"{_license.Product.Name} license for {_license.Customer.Name}")">
+    <Pretitle>
+        <a href="customers/@_license.CustomerId" class="text-reset"><Icon Name="arrow-left" Class="icon-sm" /> @_license.Customer.Name</a>
+        · <a href="products/@_license.ProductId" class="text-reset">@_license.Product.Name</a>
+    </Pretitle>
+    <TitleExtra><span class="ms-2 fs-4 align-middle"><LicenseStateBadge License="_license" /></span></TitleExtra>
+</PageHeader>
+
+@if (New)
+{
+    <div class="alert alert-success" role="alert">
+        <div class="alert-icon"><Icon Name="circle-check" Class="alert-icon" /></div>
+        <div><h4 class="alert-heading">License issued</h4><div class="alert-description">Copy the key below and send it to the customer.</div></div>
+    </div>
+}
+
+<AuthorizeView Policy="@Policies.ViewLicenseKeys">
+    <NotAuthorized>
+        <div class="card mb-3">
+            <div class="card-header"><h3 class="card-title">License key</h3></div>
+            <div class="card-body text-secondary"><Icon Name="lock" /> Your role can't see license keys.</div>
+        </div>
+    </NotAuthorized>
+    <Authorized>
+        @if (_license.AwaitingMachine)
+        {
+            <div class="card mb-3">
+                <div class="card-header"><h3 class="card-title"><Icon Name="key" /> License key</h3></div>
+                <div class="card-body">
+                    <p class="mb-0">
+                        <Icon Name="device-desktop" /> No key yet. @_license.Customer.Name gets one by signing in to the customer portal
+                        @(_license.Customer.Email is { } email ? $"({email})" : "(the customer has no email address yet, so add one)")
+                        and entering the Machine ID of their installation. You can also register it for them under <strong>Machine</strong>.
+                    </p>
+                </div>
+            </div>
+        }
+        else
+        {
+        <div class="card mb-3">
+            <div class="card-header">
+                <h3 class="card-title"><Icon Name="key" /> License key</h3>
+                <div class="card-actions btn-list">
+                    <button class="btn btn-sm" @onclick="CopyAsync"><Icon Name="@(_copied ? "check" : "copy")" /> @(_copied ? "Copied" : "Copy key")</button>
+                    <button class="btn btn-sm" @onclick="DownloadAsync"><Icon Name="download" /> Download .txt</button>
+                </div>
+            </div>
+            <div class="card-body">
+                <textarea class="form-control key-box" rows="4" readonly aria-label="License key">@_license.Key</textarea>
+                <small class="form-hint">The customer pastes this on the License page of @_license.Product.Name. Other products reject it.</small>
+            </div>
+        </div>
+        }
+    </Authorized>
+</AuthorizeView>
+
+<div class="row row-cards">
+    <div class="col-lg-7">
+        <div class="card">
+            <div class="card-header"><h3 class="card-title">Details</h3></div>
+            <div class="card-body">
+                <div class="datagrid">
+                    <div class="datagrid-item"><div class="datagrid-title">License ID</div><div class="datagrid-content"><code>@_license.Id</code></div></div>
+                    <div class="datagrid-item"><div class="datagrid-title">Product</div><div class="datagrid-content"><a href="products/@_license.ProductId">@_license.Product.Name</a> (#@_license.ProductId)</div></div>
+                    <div class="datagrid-item"><div class="datagrid-title">Edition</div><div class="datagrid-content">@(_license.Product.Editions.FirstOrDefault(e => e.Code == _license.EditionCode)?.Name ?? $"#{_license.EditionCode}")</div></div>
+                    <div class="datagrid-item"><div class="datagrid-title">Features</div><div class="datagrid-content">@ProductService.DescribeFeatures(_license.Features, _license.Product.Features)</div></div>
+                    <div class="datagrid-item">
+                        <div class="datagrid-title">Machine</div>
+                        <div class="datagrid-content">
+                            @if (_license.MachineId is { } m) { <code>@m</code> }
+                            else if (_license.CustomerRegistersMachine) { <span>Not registered yet</span> }
+                            else { <code>Any machine</code> }
+                            @if (_license.CustomerRegistersMachine)
+                            {
+                                <div class="text-secondary small">
+                                    Registered in the customer portal.
+                                    @if (_license.MachineRegisteredUtc is { } at) { <text>Last set @at.ToLocalTime().ToString("yyyy-MM-dd HH:mm") by @_license.MachineRegisteredBy.</text> }
+                                    The customer has moved it @_license.MachineChanges of the @PortalOptions.Value.MachineChangesAllowed times allowed.
+                                </div>
+                            }
+                        </div>
+                    </div>
+                    <div class="datagrid-item"><div class="datagrid-title">Issued</div><div class="datagrid-content">@_license.IssuedUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm")@(_license.IssuedBy is { } by ? $" by {by}" : "")</div></div>
+                    <div class="datagrid-item"><div class="datagrid-title">Expires</div><div class="datagrid-content">@(_license.ExpiresUtc?.ToString("yyyy-MM-dd HH:mm 'UTC'") ?? "Never")</div></div>
+                    <div class="datagrid-item"><div class="datagrid-title">Signing key</div><div class="datagrid-content">#@_license.SigningKeyId</div></div>
+                    @if (_license.OfflineOnly)
+                    {
+                        <div class="datagrid-item">
+                            <div class="datagrid-title">Online check</div>
+                            <div class="datagrid-content"><span class="badge bg-azure-lt">Offline only</span>
+                                <div class="text-secondary small">Never checked online@(_license.Product.OnlineCheckEnabled ? $", though {_license.Product.Name} checks its other licenses" : "").</div>
+                            </div>
+                        </div>
+                    }
+                    @if (_license.Product.OnlineCheckEnabled || _license.LastCheckUtc is not null)
+                    {
+                        <div class="datagrid-item">
+                            <div class="datagrid-title">Last online check</div>
+                            <div class="datagrid-content">
+                                @if (_license.LastCheckUtc is { } checkedAt)
+                                {
+                                    <span>@checkedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</span>
+                                    @if (_license.LastCheckVerdict is { } v && v != "Valid") { <span class="badge bg-red-lt ms-1">answered @v.ToLowerInvariant()</span> }
+                                    <div class="text-secondary small">
+                                        From @(_license.LastCheckIp ?? "unknown")@(_license.LastCheckMachineId is { } lm ? $", machine {lm}" : "").
+                                        @_license.CheckCount check@(_license.CheckCount == 1 ? "" : "s") in all.
+                                    </div>
+                                }
+                                else { <span class="text-secondary">Never: no installation has checked in yet</span> }
+                            </div>
+                        </div>
+                    }
+                    @if (_license.ExternalReference is { } reference)
+                    {
+                        <div class="datagrid-item"><div class="datagrid-title">Purchase reference</div><div class="datagrid-content"><code>@reference</code></div></div>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(_license.Notes))
+                    {
+                        <div class="datagrid-item"><div class="datagrid-title">Notes</div><div class="datagrid-content">@_license.Notes</div></div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="card">
+            <div class="card-header"><h3 class="card-title">Actions</h3></div>
+            <div class="card-body">
+                @if (_license.RevokedUtc is { } revoked)
+                {
+                    <p><span class="badge bg-danger-lt me-1">Revoked</span> on @revoked.ToLocalTime().ToString("yyyy-MM-dd HH:mm")@(_license.RevokedBy is { } revoker ? $" by {revoker}" : "")@(_license.RevokedReason is { } r ? $": {r}" : ".")</p>
+                }
+                else
+                {
+                    <AuthorizeView Policy="@Policies.IssueLicenses" Context="auth">
+                        <NotAuthorized><p class="text-secondary">Active. Your role can't revoke licenses.</p></NotAuthorized>
+                        <Authorized>
+                            <p class="text-secondary small">
+                                Revoking records that the license should no longer be used (for example after a refund, or when it is replaced).
+                                @if (_license.OfflineOnly)
+                                {
+                                    <text>This license is offline only, so it is never checked online: an installed key keeps working.</text>
+                                }
+                                else if (_license.Product.OnlineCheckEnabled)
+                                {
+                                    <text>@_license.Product.Name checks licenses online: installations stop at their next check (within @_license.Product.OnlineCheckIntervalHours hours,
+                                    or after @_license.Product.OnlineCheckGraceDays days offline). App builds from before online checks were turned on aren't affected.</text>
+                                }
+                                else
+                                {
+                                    <text>@_license.Product.Name checks keys offline only, so an installed key keeps working. Turn on the online license check on the product to change that.</text>
+                                }
+                            </p>
+                            <div class="input-group">
+                                <input class="form-control" placeholder="Reason (optional)" aria-label="Revocation reason" @bind="_reason" />
+                                <button class="btn btn-danger" @onclick="RevokeAsync"><Icon Name="ban" /> Revoke</button>
+                            </div>
+                            @if (_error is not null) { <div class="alert alert-danger mt-3 mb-0">@_error</div> }
+                        </Authorized>
+                    </AuthorizeView>
+                }
+                @if (_license.CustomerRegistersMachine && _license.RevokedUtc is null)
+                {
+                    <AuthorizeView Policy="@Policies.IssueLicenses" Context="auth">
+                        <div class="hr-text">Machine</div>
+                        <label class="form-label" for="l-machine">@(_license.AwaitingMachine ? "Register the machine for the customer" : "Move to another machine")</label>
+                        <div class="input-group mb-2">
+                            <input id="l-machine" class="form-control font-monospace" placeholder="XXXX-XXXX-XXXX-XXXX" @bind="_machine" />
+                            <button class="btn" @onclick="RegisterMachineAsync"><Icon Name="device-desktop" /> @(_license.AwaitingMachine ? "Register" : "Move")</button>
+                        </div>
+                        <small class="form-hint">Signs a new key for that machine. Staff aren't limited by the customer's allowance. @(_license.Product.OnlineCheckEnabled && !_license.OfflineOnly ? "The old machine's key stops working at its next online check." : "The old machine's key keeps working, as keys are checked offline.")</small>
+                        @if (_license.MachineChanges > 0)
+                        {
+                            <button class="btn btn-sm btn-ghost-secondary mt-2" @onclick="ResetChangesAsync"><Icon Name="refresh" /> Let the customer move it @PortalOptions.Value.MachineChangesAllowed more times</button>
+                        }
+                        @if (_machineError is not null) { <div class="alert alert-danger mt-3 mb-0">@_machineError</div> }
+                    </AuthorizeView>
+                }
+                <AuthorizeView Policy="@Policies.IssueLicenses" Context="auth">
+                    <div class="hr-text">or</div>
+                    <a class="btn w-100" href="@ReplacementUrl"><Icon Name="replace" /> Issue replacement…</a>
+                    <small class="form-hint mt-2">For example when the customer moves to a new server: issue a new key for the new machine id, then revoke this one.</small>
+                </AuthorizeView>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private string ReplacementUrl =>
+        $"licenses/new?customerId={_license!.CustomerId}&productId={_license.ProductId}" + (_license.OfflineOnly ? "&offlineOnly=1" : "");
+
+    /// <summary>
+    /// The license id, from the address.
+    /// </summary>
+    [Parameter] public Guid Id { get; set; }
+    // Text, not bool: a bool query parameter makes the page throw on "?new=1".
+    /// <summary>
+    /// "1" or "true" right after the license was issued, to show the new key.
+    /// </summary>
+    [SupplyParameterFromQuery(Name = "new")] public string? NewFlag { get; set; }
+    private bool New => NewFlag is "1" or "true";
+
+    private IssuedLicense? _license;
+    private bool _loaded, _copied;
+    private string? _reason, _error, _machine, _machineError;
+
+    protected override async Task OnParametersSetAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _license = await db.Licenses.AsNoTracking().Include(l => l.Customer)
+            .Include(l => l.Product).ThenInclude(p => p.Editions)
+            .Include(l => l.Product).ThenInclude(p => p.Features)
+            .AsSplitQuery().SingleOrDefaultAsync(l => l.Id == Id);
+        _loaded = true;
+    }
+
+    private async Task RevokeAsync()
+    {
+        try { await Issuer.RevokeAsync(Id, _reason, await Me.RequireAsync(Policies.IssueLicenses)); _error = null; }
+        catch (UnauthorizedAccessException ex) { _error = ex.Message; }
+        await LoadAsync();
+    }
+
+    private async Task RegisterMachineAsync()
+    {
+        try
+        {
+            await Issuer.RegisterMachineAsync(Id, _machine, await Me.RequireAsync(Policies.IssueLicenses), maxCustomerChanges: null);
+            _machine = _machineError = null;
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or UnauthorizedAccessException) { _machineError = ex.Message; }
+        await LoadAsync();
+    }
+
+    private async Task ResetChangesAsync()
+    {
+        try { await Issuer.ResetMachineChangesAsync(Id, await Me.RequireAsync(Policies.IssueLicenses)); _machineError = null; }
+        catch (UnauthorizedAccessException ex) { _machineError = ex.Message; }
+        await LoadAsync();
+    }
+
+    private async Task CopyAsync()
+    {
+        if (!await Me.CanAsync(Policies.ViewLicenseKeys)) return;
+        try { await JS.InvokeVoidAsync("copyText", _license!.Key); _copied = true; }
+        catch (JSException) { }
+    }
+
+    private async Task DownloadAsync()
+    {
+        if (!await Me.CanAsync(Policies.ViewLicenseKeys)) return;
+        var text = $"{_license!.Product.Name} license key for {_license.Customer.Name}\nLicense ID: {_license.Id}\n\n{_license.Key}\n";
+        try { await JS.InvokeVoidAsync("downloadText", $"{_license.Product.Code}-license-{_license.Id:N}.txt", text); }
+        catch (JSException) { }
+    }
+}
