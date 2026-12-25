@@ -86,19 +86,42 @@ public sealed partial class LicensedProduct
     /// <exception cref="InvalidOperationException">The definition is incomplete or a trusted key is not an ECDSA P-256 public key.</exception>
     public void Validate()
     {
-        if (ProductId == 0) throw new InvalidOperationException("LicensedProduct.ProductId must be the product's id in EntitleForge.Admin.");
-        if (string.IsNullOrWhiteSpace(Name)) throw new InvalidOperationException("LicensedProduct.Name is required.");
+        if (ProductId == 0)
+        {
+            throw new InvalidOperationException("LicensedProduct.ProductId must be the product's id in EntitleForge.Admin.");
+        }
+
+        if (string.IsNullOrWhiteSpace(Name))
+        {
+            throw new InvalidOperationException("LicensedProduct.Name is required.");
+        }
+
         if (!CodePattern().IsMatch(Code ?? ""))
+        {
             throw new InvalidOperationException($"LicensedProduct.Code '{Code}' must be the product code from EntitleForge.Admin (lowercase letters, digits, dots and hyphens).");
+        }
+
         if (TrustedKeys is not { Count: > 0 })
+        {
             throw new InvalidOperationException($"{Name} trusts no signing keys, so no license key could ever be accepted. Regenerate ProductLicense.cs in EntitleForge.Admin.");
+        }
 
         if (OnlineCheck is { } check)
         {
             if (check.ServerUrl is not { IsAbsoluteUri: true } url || (url.Scheme != Uri.UriSchemeHttps && url.Scheme != Uri.UriSchemeHttp))
+            {
                 throw new InvalidOperationException($"{Name}: OnlineCheck.ServerUrl must be the EntitleForge.Admin address, such as https://licensing.example.com/.");
-            if (check.Interval < TimeSpan.FromMinutes(1)) throw new InvalidOperationException($"{Name}: OnlineCheck.Interval must be at least a minute.");
-            if (check.GracePeriod < check.Interval) throw new InvalidOperationException($"{Name}: OnlineCheck.GracePeriod must be at least as long as the interval.");
+            }
+
+            if (check.Interval < TimeSpan.FromMinutes(1))
+            {
+                throw new InvalidOperationException($"{Name}: OnlineCheck.Interval must be at least a minute.");
+            }
+
+            if (check.GracePeriod < check.Interval)
+            {
+                throw new InvalidOperationException($"{Name}: OnlineCheck.GracePeriod must be at least as long as the interval.");
+            }
         }
 
         foreach (var (id, spki) in TrustedKeys)
@@ -108,7 +131,9 @@ public sealed partial class LicensedProduct
                 using var key = ECDsa.Create();
                 key.ImportSubjectPublicKeyInfo(spki, out var read);
                 if (read != spki.Length || !SigningKeyUtil.IsP256(key))
+                {
                     throw new CryptographicException("Not an ECDSA P-256 public key.");
+                }
             }
             catch (CryptographicException ex)
             {

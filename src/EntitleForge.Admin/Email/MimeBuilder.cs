@@ -3,12 +3,12 @@ using MimeKit;
 namespace EntitleForge.Admin.Email;
 
 /// <summary>
-///     Turns an <see cref="EmailMessage" /> into a MIME message.
+/// Turns an <see cref="EmailMessage" /> into a MIME message.
 /// </summary>
 internal static class MimeBuilder
 {
     /// <summary>
-    ///     Builds the MIME message, with the configured sender.
+    /// Builds the MIME message, with the configured sender.
     /// </summary>
     /// <param name="options">Email settings, for the sender.</param>
     /// <param name="message">The message.</param>

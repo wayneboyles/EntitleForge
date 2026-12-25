@@ -23,7 +23,10 @@ public static class MachineIdProvider
         if (OperatingSystem.IsWindows())
         {
             var guid = ReadWindowsMachineGuid();
-            if (!string.IsNullOrWhiteSpace(guid)) return (guid, "Windows MachineGuid", true);
+            if (!string.IsNullOrWhiteSpace(guid))
+            {
+                return (guid, "Windows MachineGuid", true);
+            }
         }
         else if (OperatingSystem.IsLinux())
         {
@@ -32,7 +35,10 @@ public static class MachineIdProvider
                 try
                 {
                     var id = File.Exists(path) ? File.ReadAllText(path).Trim() : null;
-                    if (!string.IsNullOrEmpty(id)) return (id, path, true);
+                    if (!string.IsNullOrEmpty(id))
+                    {
+                        return (id, path, true);
+                    }
                 }
                 catch (IOException) { }
                 catch (UnauthorizedAccessException) { }

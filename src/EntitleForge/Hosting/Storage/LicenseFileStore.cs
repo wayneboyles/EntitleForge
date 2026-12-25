@@ -19,7 +19,7 @@ public sealed class LicenseFileStore : ILicenseStore
     private readonly IDataSealer _sealer;
     private readonly ILogger<LicenseFileStore> _logger;
     private readonly string _directory;
-    private readonly object _ioLock = new();
+    private readonly Lock _ioLock = new();
 
     /// <summary>
     /// Creates the store for a product.
@@ -53,7 +53,11 @@ public sealed class LicenseFileStore : ILicenseStore
     {
         lock (_ioLock)
         {
-            if (!File.Exists(Location)) return null;
+            if (!File.Exists(Location))
+            {
+                return null;
+            }
+
             try
             {
                 var plaintext = _sealer.Unseal(File.ReadAllBytes(Location));
@@ -81,11 +85,22 @@ public sealed class LicenseFileStore : ILicenseStore
             var temp = Location + ".tmp";
 
             var fileOptions = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Options = FileOptions.WriteThrough };
-            if (!OperatingSystem.IsWindows()) fileOptions.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+            if (!OperatingSystem.IsWindows())
+            {
+                fileOptions.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+            }
 
             // A leftover temp file (or a link planted in its place) is removed rather than written through.
-            if (File.Exists(temp) || new FileInfo(temp).LinkTarget is not null) File.Delete(temp);
-            using (var fs = OperatingSystem.IsWindows() ? CreateWindowsFile(temp) : new FileStream(temp, fileOptions)) fs.Write(data);
+            if (File.Exists(temp) || new FileInfo(temp).LinkTarget is not null)
+            {
+                File.Delete(temp);
+            }
+
+            using (var fs = OperatingSystem.IsWindows() ? CreateWindowsFile(temp) : new FileStream(temp, fileOptions))
+            {
+                fs.Write(data);
+            }
+
             File.Move(temp, Location, overwrite: true);
         }
     }
@@ -97,7 +112,10 @@ public sealed class LicenseFileStore : ILicenseStore
     {
         lock (_ioLock)
         {
-            if (File.Exists(Location)) File.Delete(Location);
+            if (File.Exists(Location))
+            {
+                File.Delete(Location);
+            }
         }
     }
 
@@ -110,20 +128,34 @@ public sealed class LicenseFileStore : ILicenseStore
     /// <returns>The full path of the folder.</returns>
     public static string ResolveDirectory(string? configured, string productCode)
     {
-        if (!string.IsNullOrWhiteSpace(configured)) return Path.GetFullPath(Environment.ExpandEnvironmentVariables(configured));
+        if (!string.IsNullOrWhiteSpace(configured))
+        {
+            return Path.GetFullPath(Environment.ExpandEnvironmentVariables(configured));
+        }
 
         if (OperatingSystem.IsWindows())
+        {
             return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), productCode);
+        }
 
         // systemd sets STATE_DIRECTORY when the unit has StateDirectory= (it may hold several paths separated by ':').
         var state = Environment.GetEnvironmentVariable("STATE_DIRECTORY");
-        if (!string.IsNullOrWhiteSpace(state)) return state.Split(':')[0];
+        if (!string.IsNullOrWhiteSpace(state))
+        {
+            return state.Split(':')[0];
+        }
 
-        if (Environment.IsPrivilegedProcess) return Path.Combine("/var/lib", productCode);
+        if (Environment.IsPrivilegedProcess)
+        {
+            return Path.Combine("/var/lib", productCode);
+        }
 
         var dataHome = Environment.GetEnvironmentVariable("XDG_DATA_HOME");
         if (string.IsNullOrWhiteSpace(dataHome))
+        {
             dataHome = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "share");
+        }
+
         return Path.Combine(dataHome, productCode);
     }
 
@@ -136,23 +168,33 @@ public sealed class LicenseFileStore : ILicenseStore
         }
 
         if (OperatingSystem.IsWindows())
+        {
             CreateWindowsDirectory(_directory);
+        }
         else
+        {
             Directory.CreateDirectory(_directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
 
         _logger.LogInformation("Created license storage folder {Path}", _directory);
     }
 
     /// <summary>
     /// A folder that already existed (made by an installer, or a configured path) keeps its own permissions. The file is
-    /// still locked down on its own; this only warns when others could replace files in the folder.
+    /// still locked down on its own; this only warns when others could replace files in the folder. Not checked on Windows.
     /// </summary>
     private void WarnIfShared()
     {
-        if (OperatingSystem.IsWindows()) return;
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
         var mode = File.GetUnixFileMode(_directory);
         if ((mode & (UnixFileMode.GroupWrite | UnixFileMode.OtherWrite)) != 0)
+        {
             _logger.LogWarning("License storage folder {Path} can be written by other accounts ({Mode}). Use a folder only the service account can write, such as systemd's StateDirectory=.", _directory, mode);
+        }
     }
 
     /// <summary>
@@ -162,13 +204,18 @@ public sealed class LicenseFileStore : ILicenseStore
     private static void CreateWindowsDirectory(string path)
     {
         var parent = Path.GetDirectoryName(path);
-        if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
+        if (!string.IsNullOrEmpty(parent))
+        {
+            Directory.CreateDirectory(parent);
+        }
 
         var security = new DirectorySecurity();
         security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
         const InheritanceFlags inherit = InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit;
         foreach (var who in PrivateAccounts())
+        {
             security.AddAccessRule(new FileSystemAccessRule(who, FileSystemRights.FullControl, inherit, PropagationFlags.None, AccessControlType.Allow));
+        }
 
         new DirectoryInfo(path).Create(security);
     }
@@ -184,7 +231,10 @@ public sealed class LicenseFileStore : ILicenseStore
         var security = new FileSecurity();
         security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
         foreach (var who in PrivateAccounts())
+        {
             security.AddAccessRule(new FileSystemAccessRule(who, FileSystemRights.FullControl, AccessControlType.Allow));
+        }
+
         return new FileInfo(path).Create(FileMode.CreateNew, FileSystemRights.Write | FileSystemRights.ReadAttributes | FileSystemRights.Synchronize,
             FileShare.None, 4096, FileOptions.WriteThrough, security);
     }
@@ -194,6 +244,9 @@ public sealed class LicenseFileStore : ILicenseStore
     {
         yield return new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null);
         yield return new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);
-        if (WindowsIdentity.GetCurrent().User is { } me) yield return me;
+        if (WindowsIdentity.GetCurrent().User is { } me)
+        {
+            yield return me;
+        }
     }
 }

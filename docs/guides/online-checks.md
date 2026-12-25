@@ -34,6 +34,7 @@ The interval must be at least a minute, and the grace period at least as long as
 | The license was moved to another machine | It stops working at once, with status `Replaced` |
 | The server can't be reached | The app keeps working for the grace period, and tries again at the next [re-check](configuration.md) |
 | The grace period runs out | The status becomes `CheckOverdue` until a check succeeds |
+| The clock was ahead during the last check and is then set back | The status becomes `CheckOverdue` until a check succeeds |
 
 A rejection is saved on the machine. Restarting the app, blocking the network, or removing and re-entering the key doesn't undo it. If you restore the license on the server, the next successful check unlocks the app again.
 

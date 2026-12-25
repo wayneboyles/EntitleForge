@@ -9,9 +9,8 @@ EntitleForge is an application licensing library for ASP.NET Core and Blazor, pl
 Run from the repository root. Needs the .NET 11 SDK.
 
 ```powershell
-dotnet build EntitleForge.slnx                    # EntitleForge, EntitleForge.Admin and the test projects
+dotnet build EntitleForge.slnx                    # all projects in src/ and the test projects
 dotnet test EntitleForge.slnx                     # all tests
-dotnet build src/EntitleForge.AspNetCore          # not in any solution itself, only built through its tests
 dotnet run --project src/EntitleForge.Admin       # http://localhost:7080
 dotnet run --project src/EntitleForge.Admin -- --reset-admin <user>   # create/reset an Administrator, then exit (prompts for a password)
 
@@ -20,11 +19,11 @@ dotnet ef migrations add <Name> --project src/EntitleForge.Admin --output-dir Da
 dotnet ef migrations has-pending-model-changes --project src/EntitleForge.Admin
 ```
 
-- Tests (xUnit v3) are in `tests/`: `EntitleForge.Tests` and `EntitleForge.AspNetCore.Tests`. Settings and packages for both are in `tests/Directory.Build.props`, helpers for both in `tests/Shared`. EntitleForge.Admin has no tests yet, and there is no lint configuration.
+- Tests (xUnit v3) are in `tests/`: `EntitleForge.Tests`, `EntitleForge.AspNetCore.Tests` and `EntitleForge.Admin.Tests`. Their shared settings and packages are in `tests/Directory.Build.props`, shared helpers in `tests/Shared`. EntitleForge.Admin is only partly covered (local requests, proxies and sign-in emails), and there is no lint configuration.
 - Expected values in tests about shipped formats (`KeyFormatCompatibilityTests` and the "0.5.1" tests) must not be updated to make a test pass: a failure means shipped apps or issued keys would break.
 - `EntitleForge Public.slnx` is an empty placeholder. Code refers to an `EntitleForge.Public` website that is not in the repository.
 - Admin state (`licenses.db`, `dp-keys/`, `mail-outbox/`) goes to `Admin:DataPath`, which `appsettings.json` sets to `/Data` (`C:\Data` when run from the C: drive). Set `Admin__DataPath` to use a throwaway folder. `dotnet ef` runs `Program.cs` too, so it also creates that folder.
-- Migrations are applied automatically at startup. With no users, create the first Administrator at `/Account/Setup`.
+- Migrations are applied automatically at startup. With no users, create the first Administrator at `/Account/Setup`, with the code in `entitleforge-setup.txt` in the data folder (`SetupCode`). Each start makes a new code; never log it.
 - Target framework, version and package metadata are shared in `src/common.props`. Projects other than the web apps generate XML docs, so undocumented public members give CS1591 warnings.
 
 ## Architecture
@@ -60,7 +59,7 @@ Shipped apps and issued keys depend on these:
 - **API** (`/api/v1`, `Api/`): API key scheme only, with scopes and optional per-product limits (`CanUseProduct`). Inaccessible items return 404, not 403.
 - **Customer portal** (`/portal`, `Portal/` and `Components/Portal`): separate cookie, email sign-in codes and links. Always query licenses through `PortalSignInService.LicensesFor` so customers only reach their own.
 
-`UsePublicEndpointGuards` (in `PortalSetup`) can limit dedicated ports to the API or portal, and enforces HTTPS for the portal. New static asset paths the portal needs must be allowed there.
+`UsePublicEndpointGuards` (in `PortalSetup`) can limit dedicated ports to the API or portal, and enforces HTTPS for the portal. New static asset paths the portal needs must be allowed there. To check whether a request comes from this machine, use `LocalRequest.IsLocal`, never the remote address alone: behind an unconfigured proxy every visitor has a loopback address. Never build emailed links from the request's host.
 
 ### Admin conventions
 

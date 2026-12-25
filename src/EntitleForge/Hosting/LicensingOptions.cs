@@ -13,11 +13,11 @@ public sealed class LicensingOptions
     public const string Section = "Licensing";
 
     /// <summary>
-    /// Folder for the encrypted license file. Leave empty for the platform default:
-    /// for the product code (<see cref="LicensedProduct.Code"/>, e.g. "acme-ops"):
+    /// Folder for the encrypted license file. Leave empty for the platform default, where {code} is the product code
+    /// (<see cref="LicensedProduct.Code"/>, e.g. "acme-ops"):
     /// Windows: %ProgramData%\{code}
     /// Linux:   $STATE_DIRECTORY (systemd StateDirectory=), else /var/lib/{code} when run as root,
-    ///          else ~/.local/share/{code}
+    ///          else $XDG_DATA_HOME/{code}, which defaults to ~/.local/share/{code}
     /// </summary>
     public string? StoragePath { get; set; }
 

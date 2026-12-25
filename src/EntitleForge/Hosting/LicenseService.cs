@@ -61,19 +61,28 @@ public sealed class LicenseService
         _checkClient = checkClient;
         _trustedKeys = product.TrustedKeys.ToFrozenDictionary(k => k.Key, k => k.Value.ToArray());
         if (validator.ProductId != product.ProductId)
+        {
             throw new InvalidOperationException($"The validator is for product {validator.ProductId}, not {product.Name} ({product.ProductId}).");
+        }
 
         if (product.OnlineCheck is { } check)
         {
             if (checkClient is null)
+            {
                 throw new InvalidOperationException($"{product.Name} checks licenses online, but no {nameof(ILicenseCheckClient)} was given.");
+            }
+
             if (check.ServerUrl.Scheme != Uri.UriSchemeHttps && !check.ServerUrl.IsLoopback)
+            {
                 _logger.LogWarning("The license server {Server} is not HTTPS. Answers are signed, so they can't be faked, but anyone on the network can see license and machine ids, or block checks.", check.ServerUrl);
+            }
         }
 
         Machine = MachineIdProvider.GetCurrent(product.Code);
         if (!Machine.IsStable)
+        {
             _logger.LogWarning("No stable machine id was found (using {Source}). Machine-bound licenses may stop working if the host changes.", Machine.Source);
+        }
 
         Refresh();
     }
@@ -175,7 +184,10 @@ public sealed class LicenseService
     /// <exception cref="FeatureNotLicensedException">The feature is not licensed.</exception>
     public void EnsureEnabled(ulong feature)
     {
-        if (!IsEnabled(feature)) throw new FeatureNotLicensedException(feature, Product.Describe(feature));
+        if (!IsEnabled(feature))
+        {
+            throw new FeatureNotLicensedException(feature, Product.Describe(feature));
+        }
     }
 
     /// <summary>
@@ -298,7 +310,11 @@ public sealed class LicenseService
     /// <returns>True when a check is due.</returns>
     public bool IsCheckDue()
     {
-        if (Product.OnlineCheck is not { } check || _stored is not { HasKey: true } stored || _current.License is not { IsOfflineOnly: false }) return false;
+        if (Product.OnlineCheck is not { } check || _stored is not { HasKey: true } stored || _current.License is not { IsOfflineOnly: false })
+        {
+            return false;
+        }
+
         var now = _time.GetUtcNow();
         return stored.ConfirmedUtc is not { } confirmed || now - confirmed >= check.Interval || now < confirmed || stored.Verdict is not null;
     }
@@ -311,11 +327,22 @@ public sealed class LicenseService
     /// <returns>What happened.</returns>
     public async Task<LicenseCheckOutcome> CheckOnlineAsync(CancellationToken ct = default)
     {
-        if (Product.OnlineCheck is not { } check) return LicenseCheckOutcome.NotNeeded;
+        if (Product.OnlineCheck is not { } check)
+        {
+            return LicenseCheckOutcome.NotNeeded;
+        }
+
         var stored = _stored;
-        if (stored is not { HasKey: true }) return LicenseCheckOutcome.NotNeeded;
+        if (stored is not { HasKey: true })
+        {
+            return LicenseCheckOutcome.NotNeeded;
+        }
+
         var decoded = _validator.Validate(stored.Key, Machine.Id, _time.GetUtcNow());
-        if (decoded.License is null || decoded.Status is not LicenseStatus.Valid || decoded.License.IsOfflineOnly) return LicenseCheckOutcome.NotNeeded;
+        if (decoded.License is null || decoded.Status is not LicenseStatus.Valid || decoded.License.IsOfflineOnly)
+        {
+            return LicenseCheckOutcome.NotNeeded;
+        }
 
         var answer = await QueryServerAsync(check, decoded.License, ct);
 
@@ -364,14 +391,27 @@ public sealed class LicenseService
             LicenseCheckVerdict? verdict = null;
             var activated = now;
             if (prior is { HasKey: true } && IdOf(prior.Key) == license.LicenseId)
+            {
                 (confirmed, verdict, activated) = (prior.ConfirmedUtc, prior.Verdict, prior.ActivatedUtc);
+            }
             else if (prior?.Removed?.FirstOrDefault(r => r.LicenseId == license.LicenseId) is { } before)
+            {
                 (confirmed, verdict) = (before.ConfirmedUtc, before.Verdict);
+            }
 
             var lastSeen = Max(prior?.LastSeenUtc, now);
-            if (answer is not null) (confirmed, verdict, lastSeen) = (now, null, answer.ServerTimeUtc);
-            else if (Product.OnlineCheck is not null) confirmed ??= now; // never confirmed here: the grace period starts now
-            else (confirmed, verdict) = (null, null);
+            if (answer is not null)
+            {
+                (confirmed, verdict, lastSeen) = (now, null, answer.ServerTimeUtc);
+            }
+            else if (Product.OnlineCheck is not null)
+            {
+                confirmed ??= now; // never confirmed here: the grace period starts now
+            }
+            else
+            {
+                (confirmed, verdict) = (null, null);
+            }
 
             var candidate = new StoredLicense(LicenseKeyCodec.Normalize(key), activated, lastSeen, confirmed, verdict, removed);
             result = Evaluate(candidate, now);
@@ -397,7 +437,11 @@ public sealed class LicenseService
     private LicenseValidationResult Evaluate(StoredLicense? stored, DateTimeOffset now)
     {
         var result = _validator.Validate(stored?.Key, Machine.Id, now);
-        if (!result.IsValid || stored is null) return result;
+        if (!result.IsValid || stored is null)
+        {
+            return result;
+        }
+
         var license = result.License!;
         var checkedOnline = Product.OnlineCheck is not null && !license.IsOfflineOnly;
 
@@ -406,15 +450,27 @@ public sealed class LicenseService
         if (license.ExpiresUtc is not null || checkedOnline)
         {
             var floor = Max(stored.LastSeenUtc, license.IssuedUtc);
-            if (now < floor - _options.ClockSkewTolerance) return result with { Status = LicenseStatus.ClockTampered };
+            if (now < floor - _options.ClockSkewTolerance)
+            {
+                return result with { Status = LicenseStatus.ClockTampered };
+            }
         }
 
         // An offline-only license is never checked online, so neither a verdict nor the grace period applies to it.
         if (checkedOnline)
         {
-            if (stored.Verdict is { } v and not LicenseCheckVerdict.Valid) return result with { Status = StatusFor(v) };
-            if (stored.ConfirmedUtc is { } confirmed && now - confirmed > Product.OnlineCheck!.GracePeriod)
+            if (stored.Verdict is { } v and not LicenseCheckVerdict.Valid)
+            {
+                return result with { Status = StatusFor(v) };
+            }
+
+            // A confirmation in the future was made while the clock was ahead. It would keep the grace period from ever
+            // running out, so it doesn't count: the server has to confirm the license again.
+            if (stored.ConfirmedUtc is { } confirmed
+                && (now - confirmed > Product.OnlineCheck!.GracePeriod || confirmed - now > _options.ClockSkewTolerance))
+            {
                 return result with { Status = LicenseStatus.CheckOverdue };
+            }
         }
         return result;
     }
@@ -467,9 +523,18 @@ public sealed class LicenseService
     {
         var list = new List<RemovedLicense>();
         if (prior is { HasKey: true } && IdOf(prior.Key) is { } id && id != except)
+        {
             list.Add(new(id, prior.ConfirmedUtc, prior.Verdict));
+        }
+
         foreach (var r in prior?.Removed ?? [])
-            if (r.LicenseId != except && list.TrueForAll(x => x.LicenseId != r.LicenseId)) list.Add(r);
+        {
+            if (r.LicenseId != except && list.TrueForAll(x => x.LicenseId != r.LicenseId))
+            {
+                list.Add(r);
+            }
+        }
+
         return list.Count > RememberedLicenses ? list[..RememberedLicenses] : list;
     }
 
@@ -491,7 +556,11 @@ public sealed class LicenseService
     /// </summary>
     private void RaiseChanged()
     {
-        if (Changed is not { } handlers) return;
+        if (Changed is not { } handlers)
+        {
+            return;
+        }
+
         foreach (var handler in handlers.GetInvocationList().Cast<Action>())
         {
             try { handler(); }

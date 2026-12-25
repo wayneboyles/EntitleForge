@@ -244,6 +244,71 @@ public sealed class LicenseServiceOnlineTests : IDisposable
     }
 
     /// <summary>
+    /// A check made while the clock is ahead doesn't extend the grace period once the clock is set back.
+    /// </summary>
+    [Fact]
+    public async Task A_check_with_the_clock_ahead_does_not_stretch_the_grace_period()
+    {
+        await Service.ActivateAsync(_app.Vendor.Issue(TestVendor.CreateLicense()), Ct);
+        await CheckWithClockAheadAsync(TimeSpan.FromDays(300));
+        Assert.True(Service.IsLicensed); // a clock that is wrong but steady does no harm
+
+        _server.IsReachable = false;
+        _app.Time.Now = FakeTime.Start.AddMinutes(5);
+        Service.Refresh();
+
+        Assert.Equal(LicenseStatus.CheckOverdue, Service.Current.Status);
+        Assert.True(Service.IsCheckDue());
+
+        _app.Restart();
+        Assert.Equal(LicenseStatus.CheckOverdue, Service.Current.Status);
+    }
+
+    /// <summary>
+    /// A customer who corrects a clock that was ahead gets the license back at the next check.
+    /// </summary>
+    [Fact]
+    public async Task A_check_after_correcting_the_clock_restores_the_license()
+    {
+        await Service.ActivateAsync(_app.Vendor.Issue(TestVendor.CreateLicense()), Ct);
+        await CheckWithClockAheadAsync(TimeSpan.FromDays(300));
+        _app.Time.Now = FakeTime.Start.AddMinutes(5);
+        _server.Answer = null;
+
+        Assert.Equal(LicenseCheckOutcome.Confirmed, await Service.CheckOnlineAsync(Ct));
+
+        Assert.True(Service.IsLicensed);
+        Assert.Equal(_app.Time.Now, Service.LastConfirmedUtc);
+    }
+
+    /// <summary>
+    /// A clock that was only slightly ahead is within the tolerance, so correcting it changes nothing.
+    /// </summary>
+    [Fact]
+    public async Task A_clock_slightly_ahead_during_a_check_is_tolerated()
+    {
+        await Service.ActivateAsync(_app.Vendor.Issue(TestVendor.CreateLicense()), Ct);
+        await CheckWithClockAheadAsync(TimeSpan.FromHours(36));
+
+        _app.Time.Now = FakeTime.Start;
+        Service.Refresh();
+
+        Assert.True(Service.IsLicensed);
+    }
+
+    /// <summary>
+    /// Sets this machine's clock ahead and confirms the license with a server whose clock is right.
+    /// </summary>
+    private async Task CheckWithClockAheadAsync(TimeSpan ahead)
+    {
+        _server.Answer = request => LicenseCheckSigning.Sign(
+            new LicenseCheckAnswer(request.ProductId, request.LicenseId, LicenseCheckVerdict.Valid, request.Nonce, FakeTime.Start, request.MachineId),
+            TestVendor.KeyId, _app.Vendor.SigningKey);
+        _app.Time.Now = FakeTime.Start + ahead;
+        Assert.Equal(LicenseCheckOutcome.Confirmed, await Service.CheckOnlineAsync(Ct));
+    }
+
+    /// <summary>
     /// A fake server that answers "valid" without the product's signing key is not believed.
     /// </summary>
     [Fact]

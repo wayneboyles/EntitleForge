@@ -11,8 +11,8 @@ namespace EntitleForge.Admin.Services;
 
 /// <summary>
 /// Manages each product's ECDSA signing keys. Private keys are kept in the database encrypted with ASP.NET Core
-/// Data Protection (its key ring is itself protected with DPAPI on Windows). They are only decrypted for a moment
-/// while a license is signed.
+/// Data Protection (its key ring is itself protected with DPAPI on Windows). They are only decrypted for a moment,
+/// to sign a license or an online check answer, or to export a backup.
 /// </summary>
 /// <param name="dbFactory">Creates database contexts.</param>
 /// <param name="dp">Data Protection, which encrypts the private keys.</param>
@@ -110,8 +110,16 @@ public sealed class SigningKeyService(IDbContextFactory<AdminDbContext> dbFactor
         await using var db = await dbFactory.CreateDbContextAsync();
         var keys = await db.SigningKeys.Where(k => k.ProductId == productId).ToListAsync();
         var target = keys.SingleOrDefault(k => k.Id == id) ?? throw new InvalidOperationException($"Signing key #{id} not found.");
-        if (!target.IsTrusted) throw new InvalidOperationException("Trust this key again before making it active.");
-        foreach (var k in keys) k.IsActive = k.Id == id;
+        if (!target.IsTrusted)
+        {
+            throw new InvalidOperationException("Trust this key again before making it active.");
+        }
+
+        foreach (var k in keys)
+        {
+            k.IsActive = k.Id == id;
+        }
+
         await db.SaveChangesAsync();
         logger.LogInformation("Product {Product}: signing key {Id} is now active", productId, id);
     }
@@ -129,7 +137,11 @@ public sealed class SigningKeyService(IDbContextFactory<AdminDbContext> dbFactor
         await using var db = await dbFactory.CreateDbContextAsync();
         var key = await db.SigningKeys.SingleOrDefaultAsync(k => k.ProductId == productId && k.Id == id)
                   ?? throw new InvalidOperationException($"Signing key #{id} not found.");
-        if (!trusted && key.IsActive) throw new InvalidOperationException("Make another key active before you stop trusting this one.");
+        if (!trusted && key.IsActive)
+        {
+            throw new InvalidOperationException("Make another key active before you stop trusting this one.");
+        }
+
         key.IsTrusted = trusted;
         await db.SaveChangesAsync();
     }
@@ -203,19 +215,31 @@ public sealed class SigningKeyService(IDbContextFactory<AdminDbContext> dbFactor
         await using var db = await dbFactory.CreateDbContextAsync();
         var ids = await db.SigningKeys.Where(k => k.ProductId == productId).Select(k => k.Id).ToListAsync();
         int next = ids.Count == 0 ? 1 : ids.Max() + 1;
-        if (next > byte.MaxValue) throw new InvalidOperationException("No signing key ids left for this product (the maximum is 255).");
+        if (next > byte.MaxValue)
+        {
+            throw new InvalidOperationException("No signing key ids left for this product (the maximum is 255).");
+        }
 
+        byte[] protectedKey;
         var pkcs8 = SigningKeyUtil.ExportPrivate(ecdsa);
+        try
+        {
+            protectedKey = _protector.Protect(pkcs8);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(pkcs8);
+        }
+
         var entity = new SigningKey
         {
             ProductId = productId,
             Id = (byte)next,
             Name = string.IsNullOrWhiteSpace(name) ? $"Key {next}" : name.Trim(),
             PublicKey = SigningKeyUtil.ExportPublic(ecdsa),
-            ProtectedPrivateKey = _protector.Protect(pkcs8),
+            ProtectedPrivateKey = protectedKey,
             IsActive = !await db.SigningKeys.AnyAsync(k => k.ProductId == productId && k.IsActive),
         };
-        CryptographicOperations.ZeroMemory(pkcs8);
         db.SigningKeys.Add(entity);
         await db.SaveChangesAsync();
         logger.LogInformation("Product {Product}: added signing key {Id} ({Name})", productId, entity.Id, entity.Name);

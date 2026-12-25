@@ -5,6 +5,7 @@
     <Project Path="src/EntitleForge/EntitleForge.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/EntitleForge.Admin.Tests/EntitleForge.Admin.Tests.csproj" />
     <Project Path="tests/EntitleForge.AspNetCore.Tests/EntitleForge.AspNetCore.Tests.csproj" />
     <Project Path="tests/EntitleForge.Tests/EntitleForge.Tests.csproj" />
   </Folder>

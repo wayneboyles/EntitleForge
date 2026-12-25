@@ -45,7 +45,11 @@ public static class PortalActivityView
     /// <returns>A short description, or "—" when there is none.</returns>
     public static string Browser(string? userAgent)
     {
-        if (string.IsNullOrWhiteSpace(userAgent)) return "—";
+        if (string.IsNullOrWhiteSpace(userAgent))
+        {
+            return "—";
+        }
+
         var ua = userAgent;
         var browser = ua.Contains("Edg/") ? "Edge"
             : ua.Contains("OPR/") ? "Opera"

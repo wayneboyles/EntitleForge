@@ -63,19 +63,38 @@ public sealed partial class ProductService(IDbContextFactory<AdminDbContext> dbF
     {
         var name = request.Name.Trim();
         var code = request.Code.Trim().ToLowerInvariant();
-        if (name.Length == 0) throw new ArgumentException("Enter a product name.");
-        if (!CodePattern().IsMatch(code)) throw new ArgumentException("The code may only contain lowercase letters, digits, dots and dashes.");
+        if (name.Length == 0)
+        {
+            throw new ArgumentException("Enter a product name.");
+        }
+
+        if (!CodePattern().IsMatch(code))
+        {
+            throw new ArgumentException("The code may only contain lowercase letters, digits, dots and dashes.");
+        }
+
         var ns = string.IsNullOrWhiteSpace(request.ClientNamespace) ? SuggestNamespace(name) : request.ClientNamespace.Trim();
-        if (!NamespacePattern().IsMatch(ns)) throw new ArgumentException("The namespace is not a valid C# namespace.");
+        if (!NamespacePattern().IsMatch(ns))
+        {
+            throw new ArgumentException("The namespace is not a valid C# namespace.");
+        }
+
         var features = ParseFeatureLines(request.InitialFeatures);
 
         Product product;
         await using (var db = await dbFactory.CreateDbContextAsync())
         {
-            if (await db.Products.AnyAsync(p => p.Code == code)) throw new ArgumentException($"A product with the code '{code}' already exists.");
+            if (await db.Products.AnyAsync(p => p.Code == code))
+            {
+                throw new ArgumentException($"A product with the code '{code}' already exists.");
+            }
+
             var ids = await db.Products.Select(p => p.Id).ToListAsync();
             int next = ids.Count == 0 ? 1 : ids.Max() + 1;
-            if (next > ushort.MaxValue) throw new InvalidOperationException("No product ids left.");
+            if (next > ushort.MaxValue)
+            {
+                throw new InvalidOperationException("No product ids left.");
+            }
 
             product = new Product
             {
@@ -104,17 +123,37 @@ public sealed partial class ProductService(IDbContextFactory<AdminDbContext> dbF
     /// <exception cref="ArgumentException">A value is invalid, or the product doesn't exist.</exception>
     public async Task UpdateDetailsAsync(Product changes)
     {
-        if (!NamespacePattern().IsMatch(changes.ClientNamespace.Trim())) throw new ArgumentException("The namespace is not a valid C# namespace.");
+        if (string.IsNullOrWhiteSpace(changes.Name))
+        {
+            throw new ArgumentException("Enter a product name.");
+        }
+
+        if (!NamespacePattern().IsMatch(changes.ClientNamespace.Trim()))
+        {
+            throw new ArgumentException("The namespace is not a valid C# namespace.");
+        }
+
         await using var db = await dbFactory.CreateDbContextAsync();
         var p = await db.Products.FindAsync(changes.Id) ?? throw new ArgumentException("Product not found.");
         p.Name = changes.Name.Trim();
         p.Description = string.IsNullOrWhiteSpace(changes.Description) ? null : changes.Description.Trim();
         p.ClientNamespace = changes.ClientNamespace.Trim();
         p.IsArchived = changes.IsArchived;
-        if (changes.OnlineCheckIntervalHours is < 1 or > 24 * 90) throw new ArgumentException("Check every 1 hour to 90 days.");
-        if (changes.OnlineCheckGraceDays is < 1 or > 365) throw new ArgumentException("The grace period must be 1 to 365 days.");
+        if (changes.OnlineCheckIntervalHours is < 1 or > 24 * 90)
+        {
+            throw new ArgumentException("Check every 1 hour to 90 days.");
+        }
+
+        if (changes.OnlineCheckGraceDays is < 1 or > 365)
+        {
+            throw new ArgumentException("The grace period must be 1 to 365 days.");
+        }
+
         if (changes.OnlineCheckGraceDays * 24 < changes.OnlineCheckIntervalHours)
+        {
             throw new ArgumentException("The grace period must be at least as long as the check interval.");
+        }
+
         p.OnlineCheckEnabled = changes.OnlineCheckEnabled;
         p.OnlineCheckIntervalHours = changes.OnlineCheckIntervalHours;
         p.OnlineCheckGraceDays = changes.OnlineCheckGraceDays;
@@ -137,13 +176,22 @@ public sealed partial class ProductService(IDbContextFactory<AdminDbContext> dbF
     {
         key = key.Trim();
         if (!FeatureKeyPattern().IsMatch(key) || key is "None" or "All")
+        {
             throw new ArgumentException("The key must be a PascalCase identifier (not None or All), e.g. DataExport.");
+        }
 
         await using var db = await dbFactory.CreateDbContextAsync();
         var existing = await db.ProductFeatures.Where(f => f.ProductId == productId).ToListAsync();
-        if (existing.Any(f => f.Key == key)) throw new ArgumentException($"This product already has a feature called {key}.");
+        if (existing.Any(f => f.Key == key))
+        {
+            throw new ArgumentException($"This product already has a feature called {key}.");
+        }
+
         int bit = existing.Count == 0 ? 0 : existing.Max(f => f.Bit) + 1;
-        if (bit >= MaxFeatures) throw new InvalidOperationException($"A product can have at most {MaxFeatures} features.");
+        if (bit >= MaxFeatures)
+        {
+            throw new InvalidOperationException($"A product can have at most {MaxFeatures} features.");
+        }
 
         var feature = new ProductFeature
         {
@@ -165,9 +213,14 @@ public sealed partial class ProductService(IDbContextFactory<AdminDbContext> dbF
     /// <param name="description">The new description, or empty for none.</param>
     /// <param name="retired">True to stop offering the feature.</param>
     /// <returns>A task that completes when the changes are saved.</returns>
-    /// <exception cref="ArgumentException">There is no such feature.</exception>
+    /// <exception cref="ArgumentException">The name is missing, or there is no such feature.</exception>
     public async Task UpdateFeatureAsync(ushort productId, byte bit, string name, string? description, bool retired)
     {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            throw new ArgumentException("Enter a display name.");
+        }
+
         await using var db = await dbFactory.CreateDbContextAsync();
         var f = await db.ProductFeatures.FindAsync(productId, bit) ?? throw new ArgumentException("Feature not found.");
         f.Name = name.Trim();
@@ -187,17 +240,27 @@ public sealed partial class ProductService(IDbContextFactory<AdminDbContext> dbF
     /// <exception cref="InvalidOperationException">All 255 edition codes are used.</exception>
     public async Task<ProductEdition> SaveEditionAsync(ProductEdition edition)
     {
-        if (string.IsNullOrWhiteSpace(edition.Name)) throw new ArgumentException("Enter an edition name.");
+        if (string.IsNullOrWhiteSpace(edition.Name))
+        {
+            throw new ArgumentException("Enter an edition name.");
+        }
+
         await using var db = await dbFactory.CreateDbContextAsync();
         var all = await db.ProductEditions.Where(e => e.ProductId == edition.ProductId).ToListAsync();
         if (all.Any(e => e.Code != edition.Code && string.Equals(e.Name, edition.Name.Trim(), StringComparison.OrdinalIgnoreCase)))
+        {
             throw new ArgumentException($"There is already an edition called {edition.Name}.");
+        }
 
         var entity = edition.Code == 0 ? null : all.SingleOrDefault(e => e.Code == edition.Code);
         if (entity is null)
         {
             int next = all.Count == 0 ? 1 : all.Max(e => e.Code) + 1;
-            if (next > byte.MaxValue) throw new InvalidOperationException("No edition codes left (the maximum is 255).");
+            if (next > byte.MaxValue)
+            {
+                throw new InvalidOperationException("No edition codes left (the maximum is 255).");
+            }
+
             entity = new ProductEdition { ProductId = edition.ProductId, Code = (byte)next };
             db.ProductEditions.Add(entity);
         }
@@ -205,7 +268,11 @@ public sealed partial class ProductService(IDbContextFactory<AdminDbContext> dbF
         entity.IncludesAllFeatures = edition.IncludesAllFeatures;
         entity.FeatureMask = edition.IncludesAllFeatures ? 0 : edition.FeatureMask;
         entity.IsRetired = edition.IsRetired;
-        if (!entity.IncludesAllFeatures && entity.FeatureMask == 0) throw new ArgumentException("Choose at least one feature.");
+        if (!entity.IncludesAllFeatures && entity.FeatureMask == 0)
+        {
+            throw new ArgumentException("Choose at least one feature.");
+        }
+
         await db.SaveChangesAsync();
         return entity;
     }
@@ -220,11 +287,23 @@ public sealed partial class ProductService(IDbContextFactory<AdminDbContext> dbF
     /// <returns>The feature names, comma separated, noting any unknown bits.</returns>
     public static string DescribeFeatures(ulong mask, IEnumerable<ProductFeature> features)
     {
-        if (mask == LicenseData.AllFeatures) return "All features (including future ones)";
-        if (mask == 0) return "None";
+        if (mask == LicenseData.AllFeatures)
+        {
+            return "All features (including future ones)";
+        }
+
+        if (mask == 0)
+        {
+            return "None";
+        }
+
         var names = features.Where(f => (mask & f.Mask) != 0).OrderBy(f => f.Bit).Select(f => f.Name).ToList();
         var unknown = mask & ~features.Aggregate(0UL, (m, f) => m | f.Mask);
-        if (unknown != 0) names.Add($"+ unknown bits 0x{unknown:X}");
+        if (unknown != 0)
+        {
+            names.Add($"+ unknown bits 0x{unknown:X}");
+        }
+
         return names.Count == 0 ? "None" : string.Join(", ", names);
     }
 
@@ -238,7 +317,11 @@ public sealed partial class ProductService(IDbContextFactory<AdminDbContext> dbF
         var parts = Regex.Split(productName, "[^A-Za-z0-9]+").Where(s => s.Length > 0)
             .Select(s => char.ToUpperInvariant(s[0]) + s[1..]);
         var id = string.Concat(parts);
-        if (id.Length == 0 || char.IsDigit(id[0])) id = "Product" + id;
+        if (id.Length == 0 || char.IsDigit(id[0]))
+        {
+            id = "Product" + id;
+        }
+
         return id + ".Licensing";
     }
 
@@ -258,11 +341,22 @@ public sealed partial class ProductService(IDbContextFactory<AdminDbContext> dbF
             var parts = line.Split('|', StringSplitOptions.TrimEntries);
             var key = parts[0];
             if (!FeatureKeyPattern().IsMatch(key) || key is "None" or "All")
+            {
                 throw new ArgumentException($"'{key}' is not a valid feature key. Use PascalCase identifiers such as DataExport.");
-            if (result.Any(r => r.Item1 == key)) throw new ArgumentException($"Feature {key} is listed twice.");
+            }
+
+            if (result.Any(r => r.Item1 == key))
+            {
+                throw new ArgumentException($"Feature {key} is listed twice.");
+            }
+
             result.Add((key, parts.Length > 1 && parts[1].Length > 0 ? parts[1] : SplitPascal(key), parts.Length > 2 ? parts[2] : null));
         }
-        if (result.Count > MaxFeatures) throw new ArgumentException($"A product can have at most {MaxFeatures} features.");
+        if (result.Count > MaxFeatures)
+        {
+            throw new ArgumentException($"A product can have at most {MaxFeatures} features.");
+        }
+
         return result;
     }
 

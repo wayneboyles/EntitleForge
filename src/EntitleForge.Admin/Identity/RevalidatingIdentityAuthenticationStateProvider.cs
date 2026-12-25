@@ -39,8 +39,15 @@ internal sealed class RevalidatingIdentityAuthenticationStateProvider(
         var principal = authenticationState.User;
 
         var user = await users.GetUserAsync(principal);
-        if (user is null || user.IsDisabled || await users.IsLockedOutAsync(user)) return false;
-        if (!users.SupportsUserSecurityStamp) return true;
+        if (user is null || user.IsDisabled || await users.IsLockedOutAsync(user))
+        {
+            return false;
+        }
+
+        if (!users.SupportsUserSecurityStamp)
+        {
+            return true;
+        }
 
         var stampInCookie = principal.FindFirstValue(options.Value.ClaimsIdentity.SecurityStampClaimType);
         return stampInCookie == await users.GetSecurityStampAsync(user);

@@ -1,4 +1,3 @@
-using System.Net;
 using System.Threading.RateLimiting;
 
 using EntitleForge.Admin.Api;
@@ -36,9 +35,13 @@ public static class PortalSetup
             ? Path.Combine(dataDir, "mail-outbox")
             : PathUtils.Resolve(o.PickupDirectory, contentRoot));
         if (string.IsNullOrWhiteSpace(configuration["Email:Smtp:Host"]))
+        {
             services.AddSingleton<IEmailSender, PickupDirectoryEmailSender>();
+        }
         else
+        {
             services.AddSingleton<IEmailSender, SmtpEmailSender>();
+        }
 
         services.AddSingleton<PortalSignInQueue>();
         services.AddSingleton<PortalSignInService>();
@@ -75,7 +78,9 @@ public static class PortalSetup
             o.OnRejected = async (context, ct) =>
             {
                 if (IsPortal(context.HttpContext))
+                {
                     await context.HttpContext.Response.WriteAsync("Too many attempts. Wait a minute, then go back and try again.", ct);
+                }
             };
         });
         return services;
@@ -98,10 +103,20 @@ public static class PortalSetup
     {
         var api = app.Configuration.GetSection("Api").Get<ApiOptions>() ?? new ApiOptions();
         var portal = app.Configuration.GetSection("Portal").Get<PortalOptions>() ?? new PortalOptions();
-        if (api.KnownProxies.Length > 0) app.UseForwardedHeaders();
+        if (api.KnownProxies.Length > 0)
+        {
+            app.UseForwardedHeaders();
+        }
 
+        var warnedAboutProxy = 0;
         app.Use(async (ctx, next) =>
         {
+            if (LocalRequest.IsFromUnknownProxy(ctx) && Interlocked.Exchange(ref warnedAboutProxy, 1) == 0)
+            {
+                app.Logger.LogWarning("A reverse proxy on this machine is not listed in Api:KnownProxies, so its visitors' addresses and use of HTTPS are unknown. "
+                    + "While they require HTTPS, the portal and the API refuse them until {Proxy} is added", ctx.Connection.RemoteIpAddress);
+            }
+
             var path = ctx.Request.Path;
             // Ports are checked by the port the connection arrived on, which a caller can't fake (unlike the Host header).
             var port = ctx.Connection.LocalPort;
@@ -121,8 +136,7 @@ public static class PortalSetup
                     ctx.Response.StatusCode = StatusCodes.Status404NotFound;
                     return;
                 }
-                var remote = ctx.Connection.RemoteIpAddress;
-                if (portal.RequireHttps && !ctx.Request.IsHttps && !(remote is not null && IPAddress.IsLoopback(remote)))
+                if (portal.RequireHttps && !ctx.Request.IsHttps && !LocalRequest.IsLocal(ctx))
                 {
                     ctx.Response.StatusCode = StatusCodes.Status400BadRequest;
                     await ctx.Response.WriteAsync("The customer portal is only available over HTTPS.");
@@ -153,7 +167,11 @@ public static class PortalSetup
             await using var db = await dbFactory.CreateDbContextAsync();
             var license = await PortalSignInService.LicensesFor(db, email).AsNoTracking().Include(l => l.Product)
                 .SingleOrDefaultAsync(l => l.Id == id && l.RevokedUtc == null && l.Key != "");
-            if (license is null) return TypedResults.NotFound(); // also for someone else's license: don't confirm it exists
+            if (license is null)
+            {
+                return TypedResults.NotFound(); // also for someone else's license: don't confirm it exists
+            }
+
             await activity.RecordAsync(PortalActivityKind.LicenseDownloaded, email, http, license.Id, $"{license.Product.Name} license file");
             var content = System.Text.Encoding.UTF8.GetBytes(license.Key + Environment.NewLine);
             return TypedResults.File(content, "text/plain", $"{license.Product.Code}-license-{id.ToString("N")[..8]}.lic");
@@ -164,10 +182,16 @@ public static class PortalSetup
         endpoints.MapPost("/portal/sign-out", async Task<IResult> (HttpContext http, IAntiforgery antiforgery, PortalActivityLog activity) =>
         {
             if (!await antiforgery.IsRequestValidAsync(http))
+            {
                 return TypedResults.BadRequest();
+            }
+
             var result = await http.AuthenticateAsync(PortalDefaults.Scheme);
             if (result.Principal?.FindFirst(PortalDefaults.EmailClaim)?.Value is { } email)
+            {
                 await activity.RecordAsync(PortalActivityKind.SignedOut, email, http);
+            }
+
             await http.SignOutAsync(PortalDefaults.Scheme);
             return TypedResults.LocalRedirect("~/portal/sign-in");
         })

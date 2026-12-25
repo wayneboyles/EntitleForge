@@ -17,6 +17,9 @@ namespace EntitleForge.Admin.Services;
 /// <param name="logger">The logger.</param>
 public sealed class LicenseIssuer(IDbContextFactory<AdminDbContext> dbFactory, SigningKeyService keys, TimeProvider time, ILogger<LicenseIssuer> logger)
 {
+    // Keys store the expiry as unsigned 32-bit unix seconds, which run out in 2106.
+    private static readonly DateTimeOffset LatestExpiry = DateTimeOffset.FromUnixTimeSeconds(uint.MaxValue);
+
     /// <summary>
     /// Issues a license: validates the request, signs a key with the product's active signing key (unless the customer
     /// registers the machine later) and records it.
@@ -41,25 +44,48 @@ public sealed class LicenseIssuer(IDbContextFactory<AdminDbContext> dbFactory, S
 
         var now = time.GetUtcNow();
         var expires = request.ExpiresUtc is { } e ? new DateTimeOffset(DateTime.SpecifyKind(e, DateTimeKind.Utc)) : (DateTimeOffset?)null;
-        if (expires <= now) throw new ArgumentException("The expiry date must be in the future.");
+        if (expires <= now)
+        {
+            throw new ArgumentException("The expiry date must be in the future.");
+        }
+
+        if (expires > LatestExpiry)
+        {
+            throw new ArgumentException($"The expiry date can't be later than {LatestExpiry:yyyy-MM-dd}. For a longer license, leave it out so it never expires.");
+        }
 
         await using var db = await dbFactory.CreateDbContextAsync();
         var product = await db.Products.AsNoTracking().Include(p => p.Editions).Include(p => p.Features)
                           .AsSplitQuery().SingleOrDefaultAsync(p => p.Id == request.ProductId)
                       ?? throw new ArgumentException("Choose a product.");
-        if (product.IsArchived) throw new ArgumentException($"{product.Name} is archived. Unarchive it to issue licenses.");
+        if (product.IsArchived)
+        {
+            throw new ArgumentException($"{product.Name} is archived. Unarchive it to issue licenses.");
+        }
+
         var edition = product.Editions.SingleOrDefault(x => x.Code == request.EditionCode) ?? throw new ArgumentException("Choose an edition.");
-        if (edition.IsRetired) throw new ArgumentException($"The {edition.Name} edition is retired.");
+        if (edition.IsRetired)
+        {
+            throw new ArgumentException($"The {edition.Name} edition is retired.");
+        }
+
         var customer = await db.Customers.FindAsync(request.CustomerId) ?? throw new ArgumentException("Choose a customer.");
         var signingKey = await keys.GetActiveAsync(product.Id)
                          ?? throw new InvalidOperationException($"{product.Name} has no active signing key. Set one on the product's Signing keys tab.");
 
         var features = request.CustomFeatures ?? edition.EffectiveMask;
-        if (features == 0) throw new ArgumentException("The license must include at least one feature.");
+        if (features == 0)
+        {
+            throw new ArgumentException("The license must include at least one feature.");
+        }
+
         if (features != LicenseData.AllFeatures)
         {
             var offered = product.Features.Where(f => !f.IsRetired).Aggregate(0UL, (m, f) => m | f.Mask);
-            if ((features & ~offered) != 0) throw new ArgumentException("The license includes features this product does not offer.");
+            if ((features & ~offered) != 0)
+            {
+                throw new ArgumentException("The license includes features this product does not offer.");
+            }
         }
 
         var data = new LicenseData
@@ -118,7 +144,11 @@ public sealed class LicenseIssuer(IDbContextFactory<AdminDbContext> dbFactory, S
     public async Task<(IssuedLicense License, bool Created)> IssueOrGetAsync(IssueLicenseRequest request, string issuedBy)
     {
         var reference = string.IsNullOrWhiteSpace(request.ExternalReference) ? null : request.ExternalReference.Trim();
-        if (reference is not null && await FindByReferenceAsync(reference) is { } existing) return (existing, false);
+        if (reference is not null && await FindByReferenceAsync(reference) is { } existing)
+        {
+            return (existing, false);
+        }
+
         try
         {
             return (await IssueAsync(request, issuedBy), true);
@@ -151,7 +181,7 @@ public sealed class LicenseIssuer(IDbContextFactory<AdminDbContext> dbFactory, S
     /// Binds a license the customer registers the machine for (<see cref="IssuedLicense.CustomerRegistersMachine"/>) to a
     /// machine, signing its key. Registering again moves it to another machine: a new key, same license. A customer
     /// (<paramref name="maxCustomerChanges"/> set) may do that a limited number of times; staff (null) may always.
-    /// The old machine's key keeps working, because keys are checked offline: the limit is what stops one purchase
+    /// Unless the product has online checks on, the old machine's key keeps working: the limit is what stops one purchase
     /// being spread over many machines. Only the customer's own moves count against their allowance.
     /// </summary>
     /// <param name="licenseId">The license.</param>
@@ -164,13 +194,19 @@ public sealed class LicenseIssuer(IDbContextFactory<AdminDbContext> dbFactory, S
     public async Task<(IssuedLicense License, bool Changed)> RegisterMachineAsync(Guid licenseId, string? machineIdText, string registeredBy, int? maxCustomerChanges)
     {
         if (!MachineId.TryParse(machineIdText?.Trim() ?? "", out var machine))
+        {
             throw new ArgumentException("That Machine ID is not valid. It looks like XXXX-XXXX-XXXX-XXXX and is shown on the product's License page.");
+        }
 
         await using var db = await dbFactory.CreateDbContextAsync();
         var lic = await db.Licenses.AsNoTracking().Include(l => l.Customer).Include(l => l.Product)
                       .SingleOrDefaultAsync(l => l.Id == licenseId)
                   ?? throw new ArgumentException("License not found.");
-        if (!lic.CustomerRegistersMachine) throw new InvalidOperationException("This license isn't one the customer registers a machine for.");
+        if (!lic.CustomerRegistersMachine)
+        {
+            throw new InvalidOperationException("This license isn't one the customer registers a machine for.");
+        }
+
         var now = time.GetUtcNow();
         switch (lic.StateAt(now.UtcDateTime))
         {
@@ -179,12 +215,18 @@ public sealed class LicenseIssuer(IDbContextFactory<AdminDbContext> dbFactory, S
         }
 
         var formatted = machine!.ToString();
-        if (lic.MachineId == formatted) return (lic, false);
+        if (lic.MachineId == formatted)
+        {
+            return (lic, false);
+        }
+
         var changing = lic.MachineId is not null;
         if (changing && maxCustomerChanges is { } max && lic.MachineChanges >= max)
+        {
             throw new InvalidOperationException(max == 0
                 ? "This license can't be moved to another machine here. Contact us to move it."
                 : $"This license has already been moved {lic.MachineChanges} time{(lic.MachineChanges == 1 ? "" : "s")}, the most allowed here. Contact us to move it again.");
+        }
 
         var signingKey = await keys.GetActiveAsync(lic.ProductId)
                          ?? throw new InvalidOperationException($"{lic.Product.Name} has no active signing key.");
@@ -214,7 +256,10 @@ public sealed class LicenseIssuer(IDbContextFactory<AdminDbContext> dbFactory, S
                 .SetProperty(l => l.MachineChanges, changing && maxCustomerChanges is not null ? oldChanges + 1 : oldChanges)
                 .SetProperty(l => l.MachineRegisteredUtc, now.UtcDateTime)
                 .SetProperty(l => l.MachineRegisteredBy, registeredBy));
-        if (updated == 0) throw new InvalidOperationException("The license changed while you were registering. Reload the page and try again.");
+        if (updated == 0)
+        {
+            throw new InvalidOperationException("The license changed while you were registering. Reload the page and try again.");
+        }
 
         logger.LogInformation("{By} {Action} license {Id} to machine {Machine}{From}", registeredBy, changing ? "moved" : "registered",
             lic.Id, formatted, changing ? $" (from {oldMachine})" : "");
@@ -247,7 +292,11 @@ public sealed class LicenseIssuer(IDbContextFactory<AdminDbContext> dbFactory, S
     {
         await using var db = await dbFactory.CreateDbContextAsync();
         var lic = await db.Licenses.FindAsync(id) ?? throw new ArgumentException("License not found.");
-        if (lic.RevokedUtc is not null) return;
+        if (lic.RevokedUtc is not null)
+        {
+            return;
+        }
+
         lic.RevokedUtc = time.GetUtcNow().UtcDateTime;
         lic.RevokedReason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
         lic.RevokedBy = revokedBy;

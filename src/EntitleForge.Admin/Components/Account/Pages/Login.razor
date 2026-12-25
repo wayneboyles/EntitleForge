@@ -53,7 +53,9 @@
     {
         Input ??= new();
         if (HttpMethods.IsGet(HttpContext.Request.Method) && !await UserAdmin.AnyUsersAsync())
+        {
             Nav.NavigateTo("Account/Setup");
+        }
     }
 
     private async Task SignInAsync()

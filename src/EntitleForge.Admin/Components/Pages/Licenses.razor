@@ -68,8 +68,14 @@
         {
             var now = DateTime.UtcNow;
             var q = _all.AsEnumerable();
-            if (_productId is { } pid) q = q.Where(l => l.ProductId == pid);
-            if (Enum.TryParse<IssuedLicenseState>(_state, out var st)) q = q.Where(l => l.StateAt(now) == st);
+            if (_productId is { } pid)
+            {
+                q = q.Where(l => l.ProductId == pid);
+            }
+            if (Enum.TryParse<IssuedLicenseState>(_state, out var st))
+            {
+                q = q.Where(l => l.StateAt(now) == st);
+            }
             if (!string.IsNullOrWhiteSpace(_search))
             {
                 var s = _search.Trim();
@@ -85,7 +91,10 @@
     protected override async Task OnInitializedAsync()
     {
         _productId = ProductId;
-        if (Enum.TryParse<IssuedLicenseState>(State, out var st)) _state = st.ToString();
+        if (Enum.TryParse<IssuedLicenseState>(State, out var st))
+        {
+            _state = st.ToString();
+        }
         await using var db = await DbFactory.CreateDbContextAsync();
         _all = await db.Licenses.ForDisplay().OrderByDescending(l => l.IssuedUtc).ToListAsync();
         _products = await db.Products.AsNoTracking().OrderBy(p => p.Name).ToListAsync();

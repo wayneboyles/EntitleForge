@@ -39,14 +39,31 @@ internal static class ConsoleRecovery
     private static string ReadPassword(string prompt)
     {
         Console.Write(prompt);
-        if (Console.IsInputRedirected) return Console.ReadLine() ?? "";
+        if (Console.IsInputRedirected)
+        {
+            return Console.ReadLine() ?? "";
+        }
+
         var chars = new List<char>();
         while (true)
         {
             var k = Console.ReadKey(intercept: true);
-            if (k.Key == ConsoleKey.Enter) break;
-            if (k.Key == ConsoleKey.Backspace) { if (chars.Count > 0) chars.RemoveAt(chars.Count - 1); }
-            else if (!char.IsControl(k.KeyChar)) chars.Add(k.KeyChar);
+            if (k.Key == ConsoleKey.Enter)
+            {
+                break;
+            }
+
+            if (k.Key == ConsoleKey.Backspace)
+            {
+                if (chars.Count > 0)
+                {
+                    chars.RemoveAt(chars.Count - 1);
+                }
+            }
+            else if (!char.IsControl(k.KeyChar))
+            {
+                chars.Add(k.KeyChar);
+            }
         }
         Console.WriteLine();
         return new string([.. chars]);

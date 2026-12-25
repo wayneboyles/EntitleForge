@@ -8,4 +8,9 @@
       <ProjectReference Include="..\EntitleForge\EntitleForge.csproj" />
     </ItemGroup>
 
+    <!-- The package icon named in common.props. -->
+    <ItemGroup>
+      <None Include="..\EntitleForge\icon.png" Link="icon.png" Pack="true" PackagePath="/" Visible="false" />
+    </ItemGroup>
+
 </Project>

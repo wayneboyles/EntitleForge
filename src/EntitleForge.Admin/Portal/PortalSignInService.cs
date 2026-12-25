@@ -37,7 +37,11 @@ public sealed class PortalSignInService(
     public static string? NormalizeEmail(string? input)
     {
         var trimmed = input?.Trim().ToLowerInvariant();
-        if (string.IsNullOrEmpty(trimmed) || trimmed.Length > 200) return null;
+        if (string.IsNullOrEmpty(trimmed) || trimmed.Length > 200)
+        {
+            return null;
+        }
+
         return MailAddress.TryCreate(trimmed, out var parsed) && parsed.Address == trimmed && parsed.DisplayName.Length == 0 ? trimmed : null;
     }
 
@@ -103,7 +107,9 @@ public sealed class PortalSignInService(
         });
         await db.SaveChangesAsync(ct);
 
-        var link = $"{request.BaseUrl.TrimEnd('/')}/portal/sign-in/link?token={token}";
+        // The link only ever uses the configured address. The address of the request comes from the Host header, which the
+        // sender chooses: a customer could be emailed a link that hands their sign-in to someone else's server.
+        var link = string.IsNullOrWhiteSpace(O.PublicUrl) ? null : $"{O.PublicUrl.Trim().TrimEnd('/')}/portal/sign-in/link?token={token}";
         await email.SendAsync(BuildEmail(request.Email, code, link), ct);
         logger.LogInformation("Customer portal sign-in code sent to {Email} (requested from {From})", Mask(request.Email), request.From);
         await activity.RecordAsync(PortalActivityKind.CodeSent, request.Email, null, ipAddress: request.From, ct: ct);
@@ -120,21 +126,30 @@ public sealed class PortalSignInService(
     public async Task<bool> VerifyCodeAsync(string normalizedEmail, string? typed, HttpContext? http = null, CancellationToken ct = default)
     {
         var code = new string((typed ?? "").Where(char.IsAsciiDigit).ToArray());
-        if (code.Length != 6) return false;
+        if (code.Length != 6)
+        {
+            return false;
+        }
 
         var now = time.GetUtcNow().UtcDateTime;
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var row = await db.PortalSignInCodes.AsNoTracking()
             .Where(c => c.Email == normalizedEmail && c.UsedUtc == null && c.ExpiresUtc > now)
             .OrderByDescending(c => c.CreatedUtc).FirstOrDefaultAsync(ct);
-        if (row is null) return false;
+        if (row is null)
+        {
+            return false;
+        }
 
         // Take an attempt before comparing, in one atomic update, so parallel guesses can't exceed the limit.
         var max = O.MaxAttemptsPerCode;
         var reserved = await db.PortalSignInCodes
             .Where(c => c.Id == row.Id && c.UsedUtc == null && c.ExpiresUtc > now && c.Attempts < max)
             .ExecuteUpdateAsync(s => s.SetProperty(c => c.Attempts, c => c.Attempts + 1), ct);
-        if (reserved == 0) return false;
+        if (reserved == 0)
+        {
+            return false;
+        }
 
         if (!CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(Hash(row.Salt + code)), Encoding.ASCII.GetBytes(row.CodeHash)))
         {
@@ -155,7 +170,11 @@ public sealed class PortalSignInService(
     /// <returns>The address the link was sent to, or null.</returns>
     public async Task<string?> VerifyLinkAsync(string? token, CancellationToken ct = default)
     {
-        if (string.IsNullOrEmpty(token) || token.Length > 100) return null;
+        if (string.IsNullOrEmpty(token) || token.Length > 100)
+        {
+            return null;
+        }
+
         var now = time.GetUtcNow().UtcDateTime;
         var hash = Hash(token);
         await using var db = await dbFactory.CreateDbContextAsync(ct);
@@ -174,31 +193,34 @@ public sealed class PortalSignInService(
     private static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
 
     /// <summary>
-    /// "j***@contoso.com": enough to recognise in a log without writing the address out.
+    /// "j***@contoso.com": enough to recognize in a log without writing the address out.
     /// </summary>
     private static string Mask(string address) => address.IndexOf('@') is > 0 and var at ? $"{address[0]}***{address[at..]}" : "***";
 
-    private EmailMessage BuildEmail(string to, string code, string link)
+    private EmailMessage BuildEmail(string to, string code, string? link)
     {
         var title = O.Title;
         var minutes = O.CodeLifetimeMinutes;
+        var linkText = link is null ? "" : $" You can also sign in with this link:\n{link}";
         var text = $"""
             Your sign-in code for {title} is:
 
                 {code}
 
-            It expires in {minutes} minutes. You can also sign in with this link:
-            {link}
+            It expires in {minutes} minutes.{linkText}
 
             If you didn't ask to sign in, ignore this email. Nobody can sign in without the code.
             """;
         var h = HtmlEncoder.Default;
+        var linkHtml = link is null
+            ? ""
+            : $"""<p><a href="{h.Encode(link)}" style="display:inline-block;background:#066fd1;color:#fff;padding:10px 18px;border-radius:4px;text-decoration:none">Sign in to see your licenses</a></p>""";
         var html = $"""
             <div style="font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;font-size:15px;color:#1d273b;max-width:480px">
               <p>Your sign-in code for <strong>{h.Encode(title)}</strong> is:</p>
               <p style="font-size:30px;font-weight:700;letter-spacing:6px;font-family:Consolas,Menlo,monospace">{code}</p>
               <p>It expires in {minutes} minutes.</p>
-              <p><a href="{h.Encode(link)}" style="display:inline-block;background:#066fd1;color:#fff;padding:10px 18px;border-radius:4px;text-decoration:none">Sign in to see your licenses</a></p>
+              {linkHtml}
               <p style="color:#667382;font-size:13px">If you didn't ask to sign in, ignore this email. Nobody can sign in without the code.</p>
             </div>
             """;

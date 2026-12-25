@@ -211,4 +211,5 @@ Write-Host "  App:      $InstallPath"
 Write-Host "  Data:     $DataPath"
 Write-Host "  Settings: $settingsPath"
 Write-Host '  Log:      Event Viewer, Windows Logs, Application, source EntitleForge.Admin'
-Write-Host 'On a new install, open http://localhost:7080/Account/Setup on this machine to create the first Administrator.'
+Write-Host 'On a new install, open http://localhost:7080/Account/Setup to create the first Administrator.'
+Write-Host "It asks for the setup code in $(Join-Path $DataPath 'entitleforge-setup.txt'). Open that file as an administrator."

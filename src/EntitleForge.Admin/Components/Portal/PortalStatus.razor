@@ -3,15 +3,15 @@
 @attribute [AllowAnonymous]
 @inject NavigationManager Nav
 
-<PageTitle>@(_isError ? "Something went wrong" : "Page not found")</PageTitle>
+<PageTitle>@(IsError ? "Something went wrong" : "Page not found")</PageTitle>
 
 <div class="page-body">
     <div class="container-tight py-4">
         <div class="empty">
-            <div class="empty-header">@(_isError ? "500" : "404")</div>
-            <p class="empty-title">@(_isError ? "Something went wrong" : "Page not found")</p>
+            <div class="empty-header">@(IsError ? "500" : "404")</div>
+            <p class="empty-title">@(IsError ? "Something went wrong" : "Page not found")</p>
             <p class="empty-subtitle text-secondary">
-                @(_isError ? "Please try again in a moment." : "This page doesn't exist, or the download is no longer available.")
+                @(IsError ? "Please try again in a moment." : "This page doesn't exist, or the download is no longer available.")
             </p>
             <div class="empty-action"><a href="portal" class="btn btn-primary"><Icon Name="arrow-left" /> Back to your licenses</a></div>
         </div>
@@ -19,5 +19,5 @@
 </div>
 
 @code {
-    private bool _isError => Nav.ToBaseRelativePath(Nav.Uri).StartsWith("portal/error", StringComparison.OrdinalIgnoreCase);
+    private bool IsError => Nav.ToBaseRelativePath(Nav.Uri).StartsWith("portal/error", StringComparison.OrdinalIgnoreCase);
 }

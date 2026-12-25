@@ -1,7 +1,7 @@
 namespace EntitleForge.Admin.Email;
 
 /// <summary>
-///     An email to send, with plain text and HTML bodies.
+/// An email to send, with plain text and HTML bodies.
 /// </summary>
 /// <param name="To">The recipient's address.</param>
 /// <param name="Subject">The subject line.</param>

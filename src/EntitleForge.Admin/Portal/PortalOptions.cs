@@ -16,8 +16,8 @@ public sealed class PortalOptions
     public string Title { get; set; } = "Customer portal";
 
     /// <summary>
-    /// The address customers use, e.g. "https://licensing.example.com". Used for the link in sign-in emails. Set it when
-    /// the portal is reachable from outside; otherwise the address of the request is used.
+    /// The address customers use, e.g. "https://licensing.example.com". Used for the link in sign-in emails.
+    /// Without it, those emails contain only the code.
     /// </summary>
     public string? PublicUrl { get; set; }
 

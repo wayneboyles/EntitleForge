@@ -62,7 +62,10 @@ public static class LicenseApi
             o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
             o.KnownProxies.Clear();
             o.KnownIPNetworks.Clear();
-            foreach (var proxy in options.KnownProxies) o.KnownProxies.Add(System.Net.IPAddress.Parse(proxy));
+            foreach (var proxy in options.KnownProxies)
+            {
+                o.KnownProxies.Add(System.Net.IPAddress.Parse(proxy));
+            }
         });
 
         services.AddProblemDetails();
@@ -100,31 +103,66 @@ public static class LicenseApi
     {
         var portal = portalOptions.Value;
         var errors = new Dictionary<string, string[]>();
-        if (string.IsNullOrWhiteSpace(body.Product)) errors["product"] = ["Give the product code, e.g. \"acme-ops\"."];
-        if (string.IsNullOrWhiteSpace(body.ExternalReference)) errors["externalReference"] = ["Give your id for this purchase, e.g. the order line id. It makes retries safe."];
-        else if (body.ExternalReference.Trim().Length > 200) errors["externalReference"] = ["At most 200 characters."];
+        if (string.IsNullOrWhiteSpace(body.Product))
+        {
+            errors["product"] = ["Give the product code, e.g. \"acme-ops\"."];
+        }
+
+        if (string.IsNullOrWhiteSpace(body.ExternalReference))
+        {
+            errors["externalReference"] = ["Give your id for this purchase, e.g. the order line id. It makes retries safe."];
+        }
+        else if (body.ExternalReference.Trim().Length > 200)
+        {
+            errors["externalReference"] = ["At most 200 characters."];
+        }
+
         if (body.CustomerId is null && string.IsNullOrWhiteSpace(body.Customer?.Name) && string.IsNullOrWhiteSpace(body.Customer?.Email))
+        {
             errors["customer"] = ["Give customer.name (and ideally customer.email), or customerId."];
-        if (body.ExpiresUtc is not null && body.ValidDays is not null) errors["validDays"] = ["Use either expiresUtc or validDays, not both."];
-        if (body.ValidDays is < 1 or > 36500) errors["validDays"] = ["Between 1 and 36500."];
+        }
+
+        if (body.ExpiresUtc is not null && body.ValidDays is not null)
+        {
+            errors["validDays"] = ["Use either expiresUtc or validDays, not both."];
+        }
+
+        if (body.ValidDays is < 1 or > 36500)
+        {
+            errors["validDays"] = ["Between 1 and 36500."];
+        }
+
         if (body.CustomerRegistersMachine && !string.IsNullOrWhiteSpace(body.MachineId))
+        {
             errors["customerRegistersMachine"] = ["Give machineId, or let the customer register the machine, not both."];
+        }
+
         if (body.CustomerRegistersMachine && body.CustomerId is null && string.IsNullOrWhiteSpace(body.Customer?.Email))
+        {
             errors["customer.email"] = ["The customer signs in to the portal with their email address, so give customer.email."];
-        if (errors.Count > 0) return TypedResults.ValidationProblem(errors);
+        }
+
+        if (errors.Count > 0)
+        {
+            return TypedResults.ValidationProblem(errors);
+        }
 
         await using var db = await dbFactory.CreateDbContextAsync();
         var code = body.Product!.Trim().ToLowerInvariant();
         var product = await db.Products.AsNoTracking().Include(p => p.Editions).Include(p => p.Features).AsSplitQuery()
             .SingleOrDefaultAsync(p => p.Code == code);
         if (product is null || !user.CanUseProduct(product.Id))
+        {
             return Problem(404, "Unknown product", $"No product with code '{code}' is available to this API key.");
+        }
 
         var reference = body.ExternalReference!.Trim();
         if (await issuer.FindByReferenceAsync(reference) is { } existing)
+        {
             return existing.ProductId == product.Id
                 ? TypedResults.Ok(await LoadDtoAsync(portal, db, existing.Id))
                 : Problem(409, "Reference already used", $"externalReference '{reference}' was already used for a license of another product.");
+        }
 
         // Edition: by name or code; default to the only one offered.
         var offered = product.Editions.Where(e => !e.IsRetired).ToList();
@@ -132,7 +170,10 @@ public static class LicenseApi
         if (string.IsNullOrWhiteSpace(body.Edition))
         {
             if (offered.Count != 1)
+            {
                 return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["edition"] = [$"{product.Name} has several editions: {string.Join(", ", offered.Select(e => e.Name))}. Choose one."] });
+            }
+
             edition = offered[0];
         }
         else
@@ -141,7 +182,9 @@ public static class LicenseApi
             edition = offered.FirstOrDefault(e => string.Equals(e.Name, wanted, StringComparison.OrdinalIgnoreCase))
                       ?? (byte.TryParse(wanted, out var c) ? offered.FirstOrDefault(e => e.Code == c) : null);
             if (edition is null)
+            {
                 return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["edition"] = [$"'{wanted}' isn't an edition of {product.Name}. Offered: {string.Join(", ", offered.Select(e => e.Name))}."] });
+            }
         }
 
         // Optional explicit feature list.
@@ -153,7 +196,10 @@ public static class LicenseApi
             {
                 var f = product.Features.FirstOrDefault(x => !x.IsRetired && string.Equals(x.Key, key, StringComparison.OrdinalIgnoreCase));
                 if (f is null)
+                {
                     return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["features"] = [$"'{key}' isn't an offered feature of {product.Name}."] });
+                }
+
                 mask |= f.Mask;
             }
             features = mask;
@@ -164,14 +210,20 @@ public static class LicenseApi
         if (body.CustomerId is { } cid)
         {
             customer = await db.Customers.FindAsync(cid);
-            if (customer is null) return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["customerId"] = [$"No customer {cid}."] });
+            if (customer is null)
+            {
+                return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["customerId"] = [$"No customer {cid}."] });
+            }
         }
         else
         {
             var email = string.IsNullOrWhiteSpace(body.Customer!.Email) ? null : body.Customer.Email.Trim();
             var name = string.IsNullOrWhiteSpace(body.Customer.Name) ? email! : body.Customer.Name.Trim();
             if (name.Length > 64)
+            {
                 return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["customer.name"] = ["At most 64 characters (it is written into the key)."] });
+            }
+
             customer = email is null ? null
                 : await db.Customers.Where(c => c.Email != null && c.Email.ToLower() == email.ToLower()).OrderBy(c => c.Id).FirstOrDefaultAsync();
             if (customer is null)
@@ -182,7 +234,8 @@ public static class LicenseApi
             }
         }
 
-        DateTime? expires = body.ExpiresUtc is { } e2 ? DateTime.SpecifyKind(e2, DateTimeKind.Utc)
+        // A time sent with an offset ("+02:00") arrives as local time, so convert it. One without an offset is taken as UTC.
+        DateTime? expires = body.ExpiresUtc is { } e2 ? (e2.Kind == DateTimeKind.Local ? e2.ToUniversalTime() : DateTime.SpecifyKind(e2, DateTimeKind.Utc))
             : body.ValidDays is { } days ? time.GetUtcNow().UtcDateTime.Date.AddDays(days + 1).AddSeconds(-1)
             : null;
 
@@ -203,7 +256,11 @@ public static class LicenseApi
         {
             var (license, created) = await issuer.IssueOrGetAsync(request, user.Identity!.Name!);
             var dto = await LoadDtoAsync(portal, db, license.Id);
-            if (!created) return TypedResults.Ok(dto);
+            if (!created)
+            {
+                return TypedResults.Ok(dto);
+            }
+
             loggers.CreateLogger("EntitleForge.Admin.Api").LogInformation("{Client} issued {Product} license {Id} for {Reference}", user.Identity.Name, product.Code, license.Id, reference);
             return TypedResults.Created($"/api/v1/licenses/{license.Id}", dto);
         }
@@ -226,20 +283,35 @@ public static class LicenseApi
     {
         var portal = portalOptions.Value;
         if (string.IsNullOrWhiteSpace(externalReference) && string.IsNullOrWhiteSpace(customerEmail))
+        {
             return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["query"] = ["Give externalReference or customerEmail."] });
+        }
 
         await using var db = await dbFactory.CreateDbContextAsync();
         var q = db.Licenses.AsQueryable();
-        if (!string.IsNullOrWhiteSpace(externalReference)) q = q.Where(l => l.ExternalReference == externalReference.Trim());
+        // Filtered in the query, so licenses of other products don't use up the 100 results.
+        if (user.AllowedProducts() is { } allowed)
+        {
+            q = q.Where(l => allowed.Contains(l.ProductId));
+        }
+
+        if (!string.IsNullOrWhiteSpace(externalReference))
+        {
+            q = q.Where(l => l.ExternalReference == externalReference.Trim());
+        }
+
         if (!string.IsNullOrWhiteSpace(customerEmail))
         {
             var email = customerEmail.Trim().ToLower();
             q = q.Where(l => l.Customer.Email != null && l.Customer.Email.ToLower() == email);
         }
-        var ids = await q.OrderByDescending(l => l.IssuedUtc).Select(l => new { l.Id, l.ProductId }).Take(100).ToListAsync();
+        var ids = await q.OrderByDescending(l => l.IssuedUtc).Select(l => l.Id).Take(100).ToListAsync();
         var result = new List<LicenseDto>();
-        foreach (var x in ids.Where(x => user.CanUseProduct(x.ProductId)))
-            result.Add((await LoadDtoAsync(portal, db, x.Id))!);
+        foreach (var id in ids)
+        {
+            result.Add((await LoadDtoAsync(portal, db, id))!);
+        }
+
         return TypedResults.Ok(result);
     }
 
@@ -249,7 +321,11 @@ public static class LicenseApi
         var portal = portalOptions.Value;
         await using var db = await dbFactory.CreateDbContextAsync();
         var lic = await db.Licenses.AsNoTracking().SingleOrDefaultAsync(l => l.Id == id);
-        if (lic is null || !user.CanUseProduct(lic.ProductId)) return Problem(404, "Not found", "No such license.");
+        if (lic is null || !user.CanUseProduct(lic.ProductId))
+        {
+            return Problem(404, "Not found", "No such license.");
+        }
+
         await issuer.RevokeAsync(id, body?.Reason, user.Identity!.Name!);
         return TypedResults.Ok(await LoadDtoAsync(portal, db, id));
     }
@@ -273,7 +349,11 @@ public static class LicenseApi
             .Include(x => x.Product).ThenInclude(p => p.Editions)
             .Include(x => x.Product).ThenInclude(p => p.Features)
             .AsSplitQuery().SingleOrDefaultAsync(x => x.Id == id);
-        if (l is null) return null;
+        if (l is null)
+        {
+            return null;
+        }
+
         var edition = l.Product.Editions.FirstOrDefault(e => e.Code == l.EditionCode);
         return new LicenseDto(
             l.Id, l.AwaitingMachine ? null : l.Key, l.StateAt(DateTime.UtcNow).ToString(),

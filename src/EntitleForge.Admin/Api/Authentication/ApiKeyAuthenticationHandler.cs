@@ -1,8 +1,8 @@
-using System.Net;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
 
 using EntitleForge.Admin.Data.Entities;
+using EntitleForge.Admin.Utils;
 
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.Options;
@@ -30,10 +30,13 @@ public sealed class ApiKeyAuthenticationHandler(
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
     {
         var presented = ReadKey(Request);
-        if (presented is null) return AuthenticateResult.NoResult();
+        if (presented is null)
+        {
+            return AuthenticateResult.NoResult();
+        }
 
         var remote = Context.Connection.RemoteIpAddress;
-        if (apiOptions.Value.RequireHttps && !Request.IsHttps && !(remote is not null && IPAddress.IsLoopback(remote)))
+        if (apiOptions.Value.RequireHttps && !Request.IsHttps && !LocalRequest.IsLocal(Context))
         {
             Logger.LogWarning("Refused an API key sent over plain HTTP from {Remote}. Treat that key as exposed.", remote);
             return AuthenticateResult.Fail("HTTPS is required.");
@@ -52,9 +55,18 @@ public sealed class ApiKeyAuthenticationHandler(
             new(ClaimTypes.Name, "api:" + client.Name),
         };
         foreach (var scope in Enum.GetValues<ApiScopes>().Where(s => s != ApiScopes.None && client.Scopes.HasFlag(s)))
+        {
             claims.Add(new(ApiKeyDefaults.ScopeClaim, ApiKeyDefaults.ScopeName(scope)));
-        if (client.AllProducts) claims.Add(new(ApiKeyDefaults.ProductClaim, ApiKeyDefaults.AllProducts));
-        else claims.AddRange(client.ProductIds.Select(id => new Claim(ApiKeyDefaults.ProductClaim, id.ToString())));
+        }
+
+        if (client.AllProducts)
+        {
+            claims.Add(new(ApiKeyDefaults.ProductClaim, ApiKeyDefaults.AllProducts));
+        }
+        else
+        {
+            claims.AddRange(client.ProductIds.Select(id => new Claim(ApiKeyDefaults.ProductClaim, id.ToString())));
+        }
 
         var principal = new ClaimsPrincipal(new ClaimsIdentity(claims, ApiKeyDefaults.Scheme));
         return AuthenticateResult.Success(new AuthenticationTicket(principal, ApiKeyDefaults.Scheme));
@@ -88,7 +100,11 @@ public sealed class ApiKeyAuthenticationHandler(
     private static string? ReadKey(HttpRequest request)
     {
         var auth = request.Headers.Authorization.ToString();
-        if (auth.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)) return auth[7..].Trim();
+        if (auth.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+        {
+            return auth[7..].Trim();
+        }
+
         var header = request.Headers["X-Api-Key"].ToString();
         return string.IsNullOrWhiteSpace(header) ? null : header.Trim();
     }

@@ -58,7 +58,11 @@ public sealed class PortalActivityLog(IDbContextFactory<AdminDbContext> dbFactor
     /// <returns>A task that completes when old activity is deleted.</returns>
     public async Task PruneAsync(int retentionDays, CancellationToken ct)
     {
-        if (retentionDays <= 0) return;
+        if (retentionDays <= 0)
+        {
+            return;
+        }
+
         var cutoff = time.GetUtcNow().UtcDateTime.AddDays(-retentionDays);
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         await db.PortalActivity.Where(a => a.TimeUtc < cutoff).ExecuteDeleteAsync(ct);

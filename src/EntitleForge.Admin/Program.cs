@@ -51,6 +51,7 @@ builder.Services.AddSingleton<ProductService>();
 builder.Services.AddSingleton<LicenseIssuer>();
 builder.Services.AddSingleton<DatabaseInitializer>();
 builder.Services.AddAdminIdentity();
+builder.Services.AddSingleton(s => new SetupCode(dataDir, s.GetRequiredService<ILogger<SetupCode>>()));
 builder.Services.AddLicenseApi(builder.Configuration);
 builder.Services.AddCustomerPortal(builder.Configuration, dataDir, builder.Environment.ContentRootPath);
 builder.Services.AddOpenApi();
@@ -74,9 +75,16 @@ if (builder.Configuration["reset-admin"] is { Length: > 0 } resetUser)
 
 await using (var scope = app.Services.CreateAsyncScope())
 {
-    if (!await scope.ServiceProvider.GetRequiredService<UserAdminService>().AnyUsersAsync())
+    var setupCode = app.Services.GetRequiredService<SetupCode>();
+    if (await scope.ServiceProvider.GetRequiredService<UserAdminService>().AnyUsersAsync())
     {
-        app.Logger.LogWarning("No user accounts exist yet. Open /Account/Setup in a browser on this machine to create the first Administrator");
+        setupCode.Delete(); // left over when the first account was made with --reset-admin
+    }
+    else
+    {
+        setupCode.Create();
+        app.Logger.LogWarning("No user accounts exist yet. Open /Account/Setup in a browser to create the first Administrator. "
+            + "The setup code is in {Path}", setupCode.Location);
     }
 }
 
@@ -139,6 +147,12 @@ app.MapPortalEndpoints();
 app.MapOpenApi().RequireAuthorization(Policies.ManageApiKeys);
 
 app.Logger.LogInformation("EntitleForge Admin data folder: {Path}", dataDir);
+
+var portalOptions = app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<PortalOptions>>().Value;
+if (portalOptions.Enabled && string.IsNullOrWhiteSpace(portalOptions.PublicUrl))
+{
+    app.Logger.LogWarning("Portal:PublicUrl is not set: customer portal sign-in emails contain only the code, without a link");
+}
 
 if (string.IsNullOrWhiteSpace(app.Configuration["Email:Smtp:Host"]))
 {

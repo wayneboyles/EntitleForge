@@ -23,7 +23,11 @@ public sealed class RequiresFeatureAttribute : Attribute
     /// <exception cref="ArgumentException"><paramref name="feature"/> is not an enum value.</exception>
     public RequiresFeatureAttribute(object feature)
     {
-        if (feature is not Enum e) throw new ArgumentException("Pass a value of the product's Feature enum.", nameof(feature));
+        if (feature is not Enum e)
+        {
+            throw new ArgumentException("Pass a value of the product's Feature enum.", nameof(feature));
+        }
+
         Feature = e;
         Mask = FeatureMask.Of(e);
     }

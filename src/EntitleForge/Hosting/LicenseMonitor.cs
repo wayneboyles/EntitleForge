@@ -24,7 +24,10 @@ public sealed class LicenseMonitor(LicenseService license, IOptions<LicensingOpt
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var tick = options.Value.RevalidateInterval;
-        if (license.Product.OnlineCheck is { } check && check.Interval < tick) tick = check.Interval;
+        if (license.Product.OnlineCheck is { } check && check.Interval < tick)
+        {
+            tick = check.Interval;
+        }
 
         await CheckOnlineIfDueAsync(stoppingToken);
         using var timer = new PeriodicTimer(tick);
@@ -40,7 +43,10 @@ public sealed class LicenseMonitor(LicenseService license, IOptions<LicensingOpt
     {
         try
         {
-            if (license.IsCheckDue()) await license.CheckOnlineAsync(ct);
+            if (license.IsCheckDue())
+            {
+                await license.CheckOnlineAsync(ct);
+            }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
         catch (Exception ex) { logger.LogError(ex, "Online license check failed"); }

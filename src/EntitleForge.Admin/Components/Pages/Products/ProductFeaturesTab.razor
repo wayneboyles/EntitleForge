@@ -94,10 +94,15 @@
 
     private async Task SaveEditAsync()
     {
-        await Me.RequireAsync(Policies.ManageCatalog);
-        await ProductSvc.UpdateFeatureAsync(Product.Id, _editing!.Bit, _editing.Name, _editing.Description, _editing.IsRetired);
-        _editing = null;
-        await Changed.InvokeAsync();
+        _error = null;
+        try
+        {
+            await Me.RequireAsync(Policies.ManageCatalog);
+            await ProductSvc.UpdateFeatureAsync(Product.Id, _editing!.Bit, _editing.Name, _editing.Description, _editing.IsRetired);
+            _editing = null;
+            await Changed.InvokeAsync();
+        }
+        catch (Exception ex) when (ex is ArgumentException or UnauthorizedAccessException) { _error = ex.Message; }
     }
 
     private async Task AddAsync()

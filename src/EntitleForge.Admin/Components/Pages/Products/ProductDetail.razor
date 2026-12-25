@@ -69,7 +69,10 @@
     protected override async Task OnParametersSetAsync()
     {
         _canManage = await Me.CanAsync(Policies.ManageCatalog);
-        if (_product?.Id != Id) await ReloadAsync();
+        if (_product?.Id != Id)
+        {
+            await ReloadAsync();
+        }
     }
 
     private async Task ReloadAsync()
