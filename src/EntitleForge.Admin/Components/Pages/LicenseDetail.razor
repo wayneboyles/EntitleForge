@@ -237,7 +237,7 @@
     private async Task RevokeAsync()
     {
         try { await Issuer.RevokeAsync(Id, _reason, await Me.RequireAsync(Policies.IssueLicenses)); _error = null; }
-        catch (UnauthorizedAccessException ex) { _error = ex.Message; }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or UnauthorizedAccessException) { _error = ex.Message; }
         await LoadAsync();
     }
 
@@ -255,20 +255,26 @@
     private async Task ResetChangesAsync()
     {
         try { await Issuer.ResetMachineChangesAsync(Id, await Me.RequireAsync(Policies.IssueLicenses)); _machineError = null; }
-        catch (UnauthorizedAccessException ex) { _machineError = ex.Message; }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or UnauthorizedAccessException) { _machineError = ex.Message; }
         await LoadAsync();
     }
 
     private async Task CopyAsync()
     {
-        if (!await Me.CanAsync(Policies.ViewLicenseKeys)) return;
+        if (!await Me.CanAsync(Policies.ViewLicenseKeys))
+        {
+            return;
+        }
         try { await JS.InvokeVoidAsync("copyText", _license!.Key); _copied = true; }
         catch (JSException) { }
     }
 
     private async Task DownloadAsync()
     {
-        if (!await Me.CanAsync(Policies.ViewLicenseKeys)) return;
+        if (!await Me.CanAsync(Policies.ViewLicenseKeys))
+        {
+            return;
+        }
         var text = $"{_license!.Product.Name} license key for {_license.Customer.Name}\nLicense ID: {_license.Id}\n\n{_license.Key}\n";
         try { await JS.InvokeVoidAsync("downloadText", $"{_license.Product.Code}-license-{_license.Id:N}.txt", text); }
         catch (JSException) { }

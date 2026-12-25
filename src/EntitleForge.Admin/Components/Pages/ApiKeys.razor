@@ -230,8 +230,14 @@ Content-Type: application/json
 
     private void ToggleProduct(ushort id, bool on)
     {
-        if (on && !_request.ProductIds.Contains(id)) _request.ProductIds.Add(id);
-        if (!on) _request.ProductIds.Remove(id);
+        if (on && !_request.ProductIds.Contains(id))
+        {
+            _request.ProductIds.Add(id);
+        }
+        if (!on)
+        {
+            _request.ProductIds.Remove(id);
+        }
     }
 
     private async Task CreateAsync()

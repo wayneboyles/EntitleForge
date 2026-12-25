@@ -152,7 +152,7 @@ public class IssuedLicense
     public string? LastCheckMachineId { get; set; }
 
     /// <summary>
-    /// Online checks: what the server last answered (Valid, Revoked, Replaced).
+    /// Online checks: what the server last answered (Valid, Revoked, Replaced, or Unknown while there is no key yet).
     /// </summary>
     [MaxLength(20)]
     public string? LastCheckVerdict { get; set; }

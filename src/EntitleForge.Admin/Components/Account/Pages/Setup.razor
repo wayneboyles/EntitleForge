@@ -1,6 +1,5 @@
 @page "/Account/Setup"
 @attribute [AllowAnonymous]
-@using System.Net
 @inject UserAdminService UserAdmin
 @inject SignInManager<AdminUser> SignIn
 @inject UserManager<AdminUser> Users
@@ -10,73 +9,70 @@
 
 <h1 class="h2 text-center mb-2">Create the first Administrator</h1>
 
-@if (!_isLocal)
+<p class="text-secondary text-center mb-4">
+    No accounts exist yet. This account can do everything, including adding other users.
+    This page stops working once it exists.
+</p>
+@if (_error is not null)
 {
-    <div class="alert alert-danger" role="alert">Setup can only be done from a browser on the machine running EntitleForge Admin.</div>
+    <div class="alert alert-danger" role="alert">
+        <div class="alert-icon"><Icon Name="alert-circle" Class="alert-icon" /></div>
+        <div>@_error</div>
+    </div>
 }
-else
-{
-    <p class="text-secondary text-center mb-4">
-        No accounts exist yet. This account can do everything, including adding other users.
-        This page stops working once it exists.
-    </p>
-    @if (_error is not null)
-    {
-        <div class="alert alert-danger" role="alert">
-            <div class="alert-icon"><Icon Name="alert-circle" Class="alert-icon" /></div>
-            <div>@_error</div>
-        </div>
-    }
 
-    <EditForm Model="Input!" method="post" OnValidSubmit="CreateAsync" FormName="setup">
-        <DataAnnotationsValidator />
-        <div class="mb-3">
-            <label class="form-label required" for="username">User name</label>
-            <InputText id="username" class="form-control" @bind-Value="Input!.UserName" autocomplete="username" autofocus />
-            <ValidationMessage For="() => Input!.UserName" />
-        </div>
-        <div class="mb-3">
-            <label class="form-label" for="display">Display name <span class="form-label-description">optional</span></label>
-            <InputText id="display" class="form-control" @bind-Value="Input!.DisplayName" />
-        </div>
-        <div class="mb-3">
-            <label class="form-label required" for="password">Password</label>
-            <InputText id="password" type="password" class="form-control" @bind-Value="Input!.Password" autocomplete="new-password" />
-            <small class="form-hint">At least 12 characters. A passphrase of a few words works well.</small>
-            <ValidationMessage For="() => Input!.Password" />
-        </div>
-        <div class="mb-3">
-            <label class="form-label required" for="confirm">Repeat password</label>
-            <InputText id="confirm" type="password" class="form-control" @bind-Value="Input!.ConfirmPassword" autocomplete="new-password" />
-            <ValidationMessage For="() => Input!.ConfirmPassword" />
-        </div>
-        <div class="form-footer">
-            <button class="btn btn-primary w-100" type="submit">Create account and sign in</button>
-        </div>
-    </EditForm>
-}
+<EditForm Model="Input!" method="post" OnValidSubmit="CreateAsync" FormName="setup">
+    <DataAnnotationsValidator />
+    <div class="mb-3">
+        <label class="form-label required" for="code">Setup code</label>
+        <InputText id="code" class="form-control" @bind-Value="Input!.SetupCode" autocomplete="off" autofocus />
+        <small class="form-hint">It is in the file <code>@SetupCode.FileName</code> in the data folder on the server. Open the file as an administrator.</small>
+        <ValidationMessage For="() => Input!.SetupCode" />
+    </div>
+    <div class="mb-3">
+        <label class="form-label required" for="username">User name</label>
+        <InputText id="username" class="form-control" @bind-Value="Input!.UserName" autocomplete="username" />
+        <ValidationMessage For="() => Input!.UserName" />
+    </div>
+    <div class="mb-3">
+        <label class="form-label" for="display">Display name <span class="form-label-description">optional</span></label>
+        <InputText id="display" class="form-control" @bind-Value="Input!.DisplayName" />
+    </div>
+    <div class="mb-3">
+        <label class="form-label required" for="password">Password</label>
+        <InputText id="password" type="password" class="form-control" @bind-Value="Input!.Password" autocomplete="new-password" />
+        <small class="form-hint">At least 12 characters. A passphrase of a few words works well.</small>
+        <ValidationMessage For="() => Input!.Password" />
+    </div>
+    <div class="mb-3">
+        <label class="form-label required" for="confirm">Repeat password</label>
+        <InputText id="confirm" type="password" class="form-control" @bind-Value="Input!.ConfirmPassword" autocomplete="new-password" />
+        <ValidationMessage For="() => Input!.ConfirmPassword" />
+    </div>
+    <div class="form-footer">
+        <button class="btn btn-primary w-100" type="submit">Create account and sign in</button>
+    </div>
+</EditForm>
 
 @code {
-    [CascadingParameter] private HttpContext HttpContext { get; set; } = default!;
     [SupplyParameterFromForm] private InputModel? Input { get; set; }
 
     private string? _error;
-    private bool _isLocal;
 
     protected override async Task OnInitializedAsync()
     {
         Input ??= new();
-        // In-process test hosts have no remote address; real connections must come from this machine.
-        _isLocal = HttpContext.Connection.RemoteIpAddress is not { } ip || IPAddress.IsLoopback(ip);
-        if (await UserAdmin.AnyUsersAsync()) Nav.NavigateTo("Account/Login");
+        if (await UserAdmin.AnyUsersAsync())
+        {
+            Nav.NavigateTo("Account/Login");
+        }
     }
 
     private async Task CreateAsync()
     {
-        if (!_isLocal) return;
         try
         {
-            await UserAdmin.CreateFirstAdministratorAsync(Input!.UserName, Input!.DisplayName, Input!.Password);
+            await UserAdmin.CreateFirstAdministratorAsync(Input!.SetupCode, Input!.UserName, Input!.DisplayName, Input!.Password);
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
         {
@@ -92,6 +88,10 @@ else
 
     private sealed class InputModel
     {
+        /// <summary>
+        /// The code from the setup file, which proves access to the server.
+        /// </summary>
+        [Required(ErrorMessage = "Enter the setup code."), MaxLength(100)] public string SetupCode { get; set; } = "";
         /// <summary>
         /// The first Administrator's user name.
         /// </summary>

@@ -89,11 +89,17 @@
     protected override async Task OnInitializedAsync()
     {
         RequestInput ??= new();
-        if (VerifyInput is not null) _codeSent = true; // posting a code: stay on the code step
+        if (VerifyInput is not null)
+        {
+            // posting a code: stay on the code step
+            _codeSent = true;
+        }
         VerifyInput ??= new();
 
         if (HttpMethods.IsGet(HttpContext.Request.Method) && (await HttpContext.AuthenticateAsync(PortalDefaults.Scheme)).Succeeded)
+        {
             Nav.NavigateTo("portal");
+        }
     }
 
     private void RequestCode()
@@ -105,11 +111,10 @@
             return;
         }
         var from = HttpContext.Connection.RemoteIpAddress?.ToString();
-        var baseUrl = Options.Value.PublicUrl is { Length: > 0 } configured
-            ? configured
-            : $"{HttpContext.Request.Scheme}://{HttpContext.Request.Host}{HttpContext.Request.PathBase}";
-        if (!Queue.TryEnqueue(new PortalSignInRequest(email, from, baseUrl)))
+        if (!Queue.TryEnqueue(new PortalSignInRequest(email, from)))
+        {
             Logger.LogWarning("Customer portal sign-in queue is full; request from {From} dropped", from);
+        }
 
         _codeSent = true;
         VerifyInput = new VerifyModel { Email = email };

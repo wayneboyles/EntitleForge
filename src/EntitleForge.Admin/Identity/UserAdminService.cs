@@ -11,8 +11,9 @@ namespace EntitleForge.Admin.Identity;
 /// </summary>
 /// <param name="scopeFactory">Creates a scope per operation.</param>
 /// <param name="current">The signed-in user, whose permission is checked.</param>
+/// <param name="setupCode">The code first-run setup asks for.</param>
 /// <param name="logger">The logger.</param>
-public sealed class UserAdminService(IServiceScopeFactory scopeFactory, CurrentUser current, ILogger<UserAdminService> logger)
+public sealed class UserAdminService(IServiceScopeFactory scopeFactory, CurrentUser current, SetupCode setupCode, ILogger<UserAdminService> logger)
 {
     private static readonly SemaphoreSlim FirstUserLock = new(1, 1);
 
@@ -27,8 +28,12 @@ public sealed class UserAdminService(IServiceScopeFactory scopeFactory, CurrentU
         await using var scope = scopeFactory.CreateAsyncScope();
         var roles = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
         foreach (var role in Roles.All)
+        {
             if (!await roles.RoleExistsAsync(role))
+            {
                 Check(await roles.CreateAsync(new IdentityRole(role)));
+            }
+        }
     }
 
     /// <summary>
@@ -44,19 +49,31 @@ public sealed class UserAdminService(IServiceScopeFactory scopeFactory, CurrentU
     /// <summary>
     /// Creates the first Administrator. Refuses once any account exists, so the setup page can't be reused.
     /// </summary>
+    /// <param name="code">The code from the setup file (<see cref="SetupCode"/>).</param>
     /// <param name="userName">The new account's user name.</param>
     /// <param name="displayName">An optional friendly name.</param>
     /// <param name="password">The password.</param>
     /// <returns>A task that completes when the account exists.</returns>
     /// <exception cref="InvalidOperationException">An account already exists.</exception>
-    /// <exception cref="ArgumentException">The user name or password was refused.</exception>
-    public async Task CreateFirstAdministratorAsync(string userName, string? displayName, string password)
+    /// <exception cref="ArgumentException">The setup code, user name or password was refused.</exception>
+    public async Task CreateFirstAdministratorAsync(string? code, string userName, string? displayName, string password)
     {
         await FirstUserLock.WaitAsync();
         try
         {
-            if (await AnyUsersAsync()) throw new InvalidOperationException("Setup has already been completed. Sign in instead.");
+            if (await AnyUsersAsync())
+            {
+                throw new InvalidOperationException("Setup has already been completed. Sign in instead.");
+            }
+
+            if (!setupCode.Matches(code))
+            {
+                logger.LogWarning("First-run setup was refused: wrong setup code");
+                throw new ArgumentException($"That setup code is wrong. Use the one in {SetupCode.FileName}. It changes each time the app starts.");
+            }
+
             await CreateCoreAsync(userName, displayName, password, Roles.Administrator);
+            setupCode.Delete();
             logger.LogWarning("Created the first administrator account {User} through the setup page", userName);
         }
         finally { FirstUserLock.Release(); }
@@ -145,7 +162,11 @@ public sealed class UserAdminService(IServiceScopeFactory scopeFactory, CurrentU
         var users = scope.ServiceProvider.GetRequiredService<UserManager<AdminUser>>();
         var user = await FindAsync(users, id);
 
-        if (role != Roles.Administrator) await EnsureNotLastAdministratorAsync(users, user, "remove the Administrator role from");
+        if (role != Roles.Administrator)
+        {
+            await EnsureNotLastAdministratorAsync(users, user, "remove the Administrator role from");
+        }
+
         user.DisplayName = string.IsNullOrWhiteSpace(displayName) ? null : displayName.Trim();
         Check(await users.UpdateAsync(user));
         await SetRoleCoreAsync(users, user, role);
@@ -167,7 +188,11 @@ public sealed class UserAdminService(IServiceScopeFactory scopeFactory, CurrentU
         var users = scope.ServiceProvider.GetRequiredService<UserManager<AdminUser>>();
         var user = await FindAsync(users, id);
         await SetPasswordCoreAsync(users, user, newPassword);
-        if (!user.IsDisabled) Check(await users.SetLockoutEndDateAsync(user, null));
+        if (!user.IsDisabled)
+        {
+            Check(await users.SetLockoutEndDateAsync(user, null));
+        }
+
         Check(await users.ResetAccessFailedCountAsync(user));
         logger.LogInformation("{Actor} reset the password of {User}", actor, user.UserName);
     }
@@ -188,11 +213,19 @@ public sealed class UserAdminService(IServiceScopeFactory scopeFactory, CurrentU
         var user = await FindAsync(users, id);
         if (disabled)
         {
-            if (id == await current.GetIdAsync()) throw new InvalidOperationException("You can't disable your own account.");
+            if (id == await current.GetIdAsync())
+            {
+                throw new InvalidOperationException("You can't disable your own account.");
+            }
+
             await EnsureNotLastAdministratorAsync(users, user, "disable");
         }
         Check(await users.SetLockoutEndDateAsync(user, disabled ? DateTimeOffset.MaxValue : null));
-        if (!disabled) Check(await users.ResetAccessFailedCountAsync(user));
+        if (!disabled)
+        {
+            Check(await users.ResetAccessFailedCountAsync(user));
+        }
+
         Check(await users.UpdateSecurityStampAsync(user)); // signs out their open sessions
         logger.LogInformation("{Actor} {Action} user {User}", actor, disabled ? "disabled" : "enabled", user.UserName);
     }
@@ -209,7 +242,11 @@ public sealed class UserAdminService(IServiceScopeFactory scopeFactory, CurrentU
         await using var scope = scopeFactory.CreateAsyncScope();
         var users = scope.ServiceProvider.GetRequiredService<UserManager<AdminUser>>();
         var user = await FindAsync(users, id);
-        if (user.IsDisabled) return;
+        if (user.IsDisabled)
+        {
+            return;
+        }
+
         Check(await users.SetLockoutEndDateAsync(user, null));
         Check(await users.ResetAccessFailedCountAsync(user));
         logger.LogInformation("{Actor} unlocked user {User}", actor, user.UserName);
@@ -225,7 +262,11 @@ public sealed class UserAdminService(IServiceScopeFactory scopeFactory, CurrentU
     public async Task DeleteAsync(string id)
     {
         var actor = await current.RequireAsync(Policies.ManageUsers);
-        if (id == await current.GetIdAsync()) throw new InvalidOperationException("You can't delete your own account.");
+        if (id == await current.GetIdAsync())
+        {
+            throw new InvalidOperationException("You can't delete your own account.");
+        }
+
         await using var scope = scopeFactory.CreateAsyncScope();
         var users = scope.ServiceProvider.GetRequiredService<UserManager<AdminUser>>();
         var user = await FindAsync(users, id);
@@ -238,7 +279,11 @@ public sealed class UserAdminService(IServiceScopeFactory scopeFactory, CurrentU
 
     private async Task CreateCoreAsync(string userName, string? displayName, string password, string role)
     {
-        if (!Roles.All.Contains(role)) throw new ArgumentException("Choose a role.");
+        if (!Roles.All.Contains(role))
+        {
+            throw new ArgumentException("Choose a role.");
+        }
+
         await using var scope = scopeFactory.CreateAsyncScope();
         var users = scope.ServiceProvider.GetRequiredService<UserManager<AdminUser>>();
         var user = new AdminUser
@@ -253,26 +298,53 @@ public sealed class UserAdminService(IServiceScopeFactory scopeFactory, CurrentU
     private static async Task SetPasswordCoreAsync(UserManager<AdminUser> users, AdminUser user, string password)
     {
         // Validate first, so a weak password doesn't leave the account with none.
-        foreach (var v in users.PasswordValidators) Check(await v.ValidateAsync(users, user, password));
-        if (await users.HasPasswordAsync(user)) Check(await users.RemovePasswordAsync(user));
+        foreach (var v in users.PasswordValidators)
+        {
+            Check(await v.ValidateAsync(users, user, password));
+        }
+
+        if (await users.HasPasswordAsync(user))
+        {
+            Check(await users.RemovePasswordAsync(user));
+        }
+
         Check(await users.AddPasswordAsync(user, password));
     }
 
     private static async Task SetRoleCoreAsync(UserManager<AdminUser> users, AdminUser user, string role)
     {
-        if (!Roles.All.Contains(role)) throw new ArgumentException("Choose a role.");
+        if (!Roles.All.Contains(role))
+        {
+            throw new ArgumentException("Choose a role.");
+        }
+
         var existing = await users.GetRolesAsync(user);
-        if (existing.Count == 1 && existing[0] == role) return;
-        if (existing.Count > 0) Check(await users.RemoveFromRolesAsync(user, existing));
+        if (existing.Count == 1 && existing[0] == role)
+        {
+            return;
+        }
+
+        if (existing.Count > 0)
+        {
+            Check(await users.RemoveFromRolesAsync(user, existing));
+        }
+
         Check(await users.AddToRoleAsync(user, role));
         Check(await users.UpdateSecurityStampAsync(user)); // their open sessions pick up the new role
     }
 
     private static async Task EnsureNotLastAdministratorAsync(UserManager<AdminUser> users, AdminUser user, string action)
     {
-        if (!await users.IsInRoleAsync(user, Roles.Administrator) || user.IsDisabled) return;
+        if (!await users.IsInRoleAsync(user, Roles.Administrator) || user.IsDisabled)
+        {
+            return;
+        }
+
         var others = (await users.GetUsersInRoleAsync(Roles.Administrator)).Count(u => u.Id != user.Id && !u.IsDisabled);
-        if (others == 0) throw new InvalidOperationException($"You can't {action} the last enabled Administrator.");
+        if (others == 0)
+        {
+            throw new InvalidOperationException($"You can't {action} the last enabled Administrator.");
+        }
     }
 
     private static async Task<AdminUser> FindAsync(UserManager<AdminUser> users, string id) =>
@@ -286,6 +358,9 @@ public sealed class UserAdminService(IServiceScopeFactory scopeFactory, CurrentU
 
     private static void Check(IdentityResult result)
     {
-        if (!result.Succeeded) throw new ArgumentException(string.Join(" ", result.Errors.Select(e => e.Description)));
+        if (!result.Succeeded)
+        {
+            throw new ArgumentException(string.Join(" ", result.Errors.Select(e => e.Description)));
+        }
     }
 }

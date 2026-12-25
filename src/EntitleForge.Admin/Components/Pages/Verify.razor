@@ -121,7 +121,9 @@
 
         // With no machine id entered, report a machine-bound key on its own merits, not as "wrong machine".
         if (_result.Status == LicenseStatus.WrongMachine && machine is null && _result.License is { } bound)
+        {
             _result = validator.Validate(_key, bound.MachineId, DateTimeOffset.UtcNow);
+        }
 
         if (_result.License is { } l)
         {

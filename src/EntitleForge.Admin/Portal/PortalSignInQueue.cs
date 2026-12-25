@@ -9,7 +9,8 @@ namespace EntitleForge.Admin.Portal;
 public sealed class PortalSignInQueue
 {
     private readonly Channel<PortalSignInRequest> _channel = Channel.CreateBounded<PortalSignInRequest>(
-        new BoundedChannelOptions(1000) { FullMode = BoundedChannelFullMode.DropWrite, SingleReader = true });
+        // Wait makes TryWrite return false when the queue is full. DropWrite would drop the request and still return true.
+        new BoundedChannelOptions(1000) { FullMode = BoundedChannelFullMode.Wait, SingleReader = true });
 
     /// <summary>
     /// The queued requests, read by <see cref="PortalSignInWorker"/>.

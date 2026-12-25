@@ -36,11 +36,15 @@ public static class LicenseCheckEndpoint
     {
         if (request is null || request.LicenseId == Guid.Empty || string.IsNullOrWhiteSpace(request.Nonce) || request.Nonce.Length > 64
             || request.MachineId is { Length: > 32 })
+        {
             return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "Invalid license check request");
+        }
 
         await using var db = await dbFactory.CreateDbContextAsync();
         if (!await db.Products.AnyAsync(p => p.Id == request.ProductId))
+        {
             return Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "Unknown product");
+        }
 
         var license = await db.Licenses.AsNoTracking()
             .Where(l => l.Id == request.LicenseId && l.ProductId == request.ProductId)
@@ -55,7 +59,10 @@ public static class LicenseCheckEndpoint
 
         // Sign with the key that signed the license: the app is sure to trust that one. Otherwise the active key.
         byte? keyId = license?.SigningKeyId ?? (await keys.GetActiveAsync(request.ProductId))?.Id;
-        if (keyId is null) return Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable, title: "The product has no signing key");
+        if (keyId is null)
+        {
+            return Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable, title: "The product has no signing key");
+        }
 
         var now = time.GetUtcNow();
         if (license is not null)
@@ -73,8 +80,10 @@ public static class LicenseCheckEndpoint
         }
 
         if (verdict != LicenseCheckVerdict.Valid)
+        {
             loggers.CreateLogger(typeof(LicenseCheckEndpoint)).LogInformation(
                 "License check for {LicenseId} (product {ProductId}) from {Ip}: {Verdict}", request.LicenseId, request.ProductId, http.Connection.RemoteIpAddress, verdict);
+        }
 
         using var signer = await keys.LoadPrivateKeyAsync(request.ProductId, keyId.Value);
         var answer = new LicenseCheckAnswer(request.ProductId, request.LicenseId, verdict, request.Nonce, now, request.MachineId);

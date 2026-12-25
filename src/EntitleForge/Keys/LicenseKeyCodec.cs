@@ -73,7 +73,11 @@ public static class LicenseKeyCodec
     {
         var payload = SerializePayload(license);
         var signature = signingKey.SignData(payload, HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation);
-        if (signature.Length != SignatureLength) throw new InvalidOperationException("Signing key must be ECDSA P-256.");
+        if (signature.Length != SignatureLength)
+        {
+            throw new InvalidOperationException("Signing key must be ECDSA P-256.");
+        }
+
         return Base32.Encode([.. payload, .. signature], groupSize: 5);
     }
 
@@ -87,15 +91,29 @@ public static class LicenseKeyCodec
     public static bool TryDecode(string? key, out DecodedKey? decoded)
     {
         decoded = null;
-        if (key is null || key.Length > MaxKeyTextLength || !Base32.TryDecode(key, out var bytes)) return false;
-        if (bytes.Length < FixedHeaderLength + 2 + SignatureLength) return false;
+        if (key is null || key.Length > MaxKeyTextLength || !Base32.TryDecode(key, out var bytes))
+        {
+            return false;
+        }
+
+        if (bytes.Length < FixedHeaderLength + 2 + SignatureLength)
+        {
+            return false;
+        }
 
         var payload = new ReadOnlySpan<byte>(bytes, 0, bytes.Length - SignatureLength);
         var signature = bytes.AsSpan(bytes.Length - SignatureLength);
-        if (payload[0] is not (FormatVersion or FormatVersionWithFlags)) return false;
+        if (payload[0] is not (FormatVersion or FormatVersionWithFlags))
+        {
+            return false;
+        }
+
         bool hasFlags = payload[0] == FormatVersionWithFlags;
         // Fixed header, flags byte (v3), machine id length byte and customer name length byte.
-        if (payload.Length < FixedHeaderLength + (hasFlags ? 1 : 0) + 2) return false;
+        if (payload.Length < FixedHeaderLength + (hasFlags ? 1 : 0) + 2)
+        {
+            return false;
+        }
 
         int pos = 1;
         byte keyId = payload[pos++];
@@ -106,15 +124,26 @@ public static class LicenseKeyCodec
         uint issued = BinaryPrimitives.ReadUInt32LittleEndian(payload.Slice(pos, 4)); pos += 4;
         uint expires = BinaryPrimitives.ReadUInt32LittleEndian(payload.Slice(pos, 4)); pos += 4;
         var flags = hasFlags ? (LicenseFlags)payload[pos++] : LicenseFlags.None;
-        if (hasFlags && (flags == LicenseFlags.None || (flags & ~LicenseFlags.OfflineOnly) != 0)) return false; // unknown flags
+        if (hasFlags && (flags == LicenseFlags.None || (flags & ~LicenseFlags.OfflineOnly) != 0))
+        {
+            return false; // unknown flags
+        }
 
         int machineLen = payload[pos++];
-        if (machineLen is not (0 or MachineId.Length) || pos + machineLen + 1 > payload.Length) return false;
+        if (machineLen is not (0 or MachineId.Length) || pos + machineLen + 1 > payload.Length)
+        {
+            return false;
+        }
+
         MachineId? machine = machineLen == 0 ? null : MachineId.FromBytes(payload.Slice(pos, machineLen));
         pos += machineLen;
 
         int nameLen = payload[pos++];
-        if (nameLen > MaxCustomerNameBytes || pos + nameLen != payload.Length) return false;
+        if (nameLen > MaxCustomerNameBytes || pos + nameLen != payload.Length)
+        {
+            return false;
+        }
+
         string name;
         try { name = StrictUtf8.GetString(payload.Slice(pos, nameLen)); }
         catch (DecoderFallbackException) { return false; }
@@ -161,7 +190,10 @@ public static class LicenseKeyCodec
         BinaryPrimitives.WriteUInt64LittleEndian(span.Slice(pos, 8), license.Features); pos += 8;
         BinaryPrimitives.WriteUInt32LittleEndian(span.Slice(pos, 4), ToUnix(license.IssuedUtc)); pos += 4;
         BinaryPrimitives.WriteUInt32LittleEndian(span.Slice(pos, 4), license.ExpiresUtc is { } e ? ToUnix(e) : 0); pos += 4;
-        if (hasFlags) span[pos++] = (byte)license.Flags;
+        if (hasFlags)
+        {
+            span[pos++] = (byte)license.Flags;
+        }
 
         span[pos++] = (byte)machineLen;
         if (license.MachineId is { } m) { m.Bytes.CopyTo(span.Slice(pos)); pos += machineLen; }
@@ -176,10 +208,17 @@ public static class LicenseKeyCodec
     private static byte[] TruncateUtf8(string value, int maxBytes)
     {
         var bytes = Encoding.UTF8.GetBytes(value.Trim());
-        if (bytes.Length <= maxBytes) return bytes;
+        if (bytes.Length <= maxBytes)
+        {
+            return bytes;
+        }
         // Cut back to a character boundary so the result is still valid UTF-8.
         int len = maxBytes;
-        while (len > 0 && (bytes[len] & 0xC0) == 0x80) len--;
+        while (len > 0 && (bytes[len] & 0xC0) == 0x80)
+        {
+            len--;
+        }
+
         return bytes[..len];
     }
 }

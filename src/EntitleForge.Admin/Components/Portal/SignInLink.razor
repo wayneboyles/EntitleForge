@@ -47,7 +47,10 @@
     protected override void OnInitialized()
     {
         Input ??= new LinkModel { Token = Token ?? "" };
-        if (string.IsNullOrEmpty(Input.Token)) _failed = true;
+        if (string.IsNullOrEmpty(Input.Token))
+        {
+            _failed = true;
+        }
     }
 
     private async Task SignInAsync()

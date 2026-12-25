@@ -8,7 +8,7 @@ namespace EntitleForge.Admin.Identity;
 /// <summary>
 /// The signed-in user, for components. Pages are already protected by [Authorize] and buttons hidden by
 /// &lt;AuthorizeView&gt;; actions that change data also call <see cref="RequireAsync"/> so the check
-/// lives next to the change and holds even if markup is reorganised later.
+/// lives next to the change and holds even if markup is reorganized later.
 /// </summary>
 /// <param name="authState">Provides the circuit's signed-in user.</param>
 /// <param name="authorization">Evaluates policies.</param>
@@ -52,7 +52,10 @@ public sealed class CurrentUser(AuthenticationStateProvider authState, IAuthoriz
     {
         var user = await GetPrincipalAsync();
         if (user.Identity?.IsAuthenticated != true || !(await authorization.AuthorizeAsync(user, policy)).Succeeded)
+        {
             throw new UnauthorizedAccessException("You don't have permission to do that.");
+        }
+
         return user.Identity.Name ?? "unknown";
     }
 }

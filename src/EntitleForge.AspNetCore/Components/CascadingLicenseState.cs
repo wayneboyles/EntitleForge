@@ -7,9 +7,9 @@ using Microsoft.AspNetCore.Components.Rendering;
 namespace EntitleForge.AspNetCore.Components;
 
 /// <summary>
-/// Passes the current <see cref="FeatureGate"/> down as a cascading value and re-renders when a key is
-/// activated, removed or expires. Wrap the app's Router in it (Routes.razor), so the menu, <see cref="LicenseValidationResult"/>
-/// and the page gate all update at once.
+/// Passes the current <see cref="LicenseValidationResult"/> down as a cascading value and re-renders when a key is
+/// activated, removed or expires. Wrap the app's Router in it (Routes.razor), so the menu, <see cref="FeatureGate"/>
+/// and the page gate all update at once. <see cref="LicensedRouter"/> already includes it.
 /// </summary>
 public sealed class CascadingLicenseState : ComponentBase, IDisposable
 {

@@ -46,7 +46,11 @@ public static class LicenseCheckSigning
     public static LicenseCheckAnswer? Verify(SignedLicenseCheck? response, LicenseCheckRequest request, IReadOnlyDictionary<byte, byte[]> trustedKeys)
     {
         if (response is not { Payload: { Length: > 0 and <= MaxPayloadChars }, Signature: { Length: > 0 and <= MaxPayloadChars } }
-            || !trustedKeys.TryGetValue(response.KeyId, out var spki)) return null;
+            || !trustedKeys.TryGetValue(response.KeyId, out var spki))
+        {
+            return null;
+        }
+
         try
         {
             var payload = Convert.FromBase64String(response.Payload);
@@ -54,7 +58,9 @@ public static class LicenseCheckSigning
             using var ecdsa = ECDsa.Create();
             ecdsa.ImportSubjectPublicKeyInfo(spki, out _);
             if (!ecdsa.VerifyData((byte[])[.. Domain, .. payload], signature, HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation))
+            {
                 return null;
+            }
 
             var answer = JsonSerializer.Deserialize(payload, LicenseCheckJson.Default.LicenseCheckAnswer);
             return answer is { Nonce: not null }

@@ -40,24 +40,48 @@ public sealed class LicenseValidator
     /// <returns>The status, and the key's contents once its signature checked out.</returns>
     public LicenseValidationResult Validate(string? key, MachineId? currentMachine, DateTimeOffset now)
     {
-        if (string.IsNullOrWhiteSpace(key)) return new(LicenseStatus.NotActivated, null);
-        if (!LicenseKeyCodec.TryDecode(key, out var decoded) || decoded is null) return new(LicenseStatus.Malformed, null);
+        if (string.IsNullOrWhiteSpace(key))
+        {
+            return new(LicenseStatus.NotActivated, null);
+        }
+
+        if (!LicenseKeyCodec.TryDecode(key, out var decoded) || decoded is null)
+        {
+            return new(LicenseStatus.Malformed, null);
+        }
 
         var license = decoded.License;
         // Reported before the signature check so the user gets a helpful message. Nothing unverified is exposed.
-        if (license.ProductId != ProductId) return new(LicenseStatus.WrongProduct, null);
-        if (!_trustedPublicKeys.TryGetValue(license.KeyId, out var spki)) return new(LicenseStatus.UnknownSigningKey, null);
+        if (license.ProductId != ProductId)
+        {
+            return new(LicenseStatus.WrongProduct, null);
+        }
+
+        if (!_trustedPublicKeys.TryGetValue(license.KeyId, out var spki))
+        {
+            return new(LicenseStatus.UnknownSigningKey, null);
+        }
 
         // A fresh ECDsa per call: instances are not guaranteed thread-safe, and validation is rare.
         using (var ecdsa = ECDsa.Create())
         {
             ecdsa.ImportSubjectPublicKeyInfo(spki, out _);
             if (!ecdsa.VerifyData(decoded.SignedPayload, decoded.Signature, HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation))
+            {
                 return new(LicenseStatus.InvalidSignature, null); // do not surface unverified contents
+            }
         }
 
-        if (license.MachineId is { } bound && !bound.Equals(currentMachine)) return new(LicenseStatus.WrongMachine, license);
-        if (license.IsExpired(now)) return new(LicenseStatus.Expired, license);
+        if (license.MachineId is { } bound && !bound.Equals(currentMachine))
+        {
+            return new(LicenseStatus.WrongMachine, license);
+        }
+
+        if (license.IsExpired(now))
+        {
+            return new(LicenseStatus.Expired, license);
+        }
+
         return new(LicenseStatus.Valid, license);
     }
 }

@@ -151,7 +151,10 @@
     private async Task LoadAsync()
     {
         _users = await UserAdmin.ListAsync();
-        if (_editing is not null) _editing = _users.FirstOrDefault(u => u.Id == _editing.Id);
+        if (_editing is not null)
+        {
+            _editing = _users.FirstOrDefault(u => u.Id == _editing.Id);
+        }
     }
 
     private static string Initials(UserRow u) =>

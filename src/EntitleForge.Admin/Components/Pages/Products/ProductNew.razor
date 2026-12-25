@@ -65,8 +65,14 @@
         set
         {
             _request.Name = value;
-            if (!_codeTouched) _request.Code = ProductService.SuggestCode(value);
-            if (!_nsTouched) _request.ClientNamespace = ProductService.SuggestNamespace(value);
+            if (!_codeTouched)
+            {
+                _request.Code = ProductService.SuggestCode(value);
+            }
+            if (!_nsTouched)
+            {
+                _request.ClientNamespace = ProductService.SuggestNamespace(value);
+            }
         }
     }
 

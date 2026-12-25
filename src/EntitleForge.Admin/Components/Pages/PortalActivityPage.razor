@@ -139,9 +139,14 @@
 
         var q = all;
         if (PortalActivityView.Filters.FirstOrDefault(f => f.Value == _filter) is { Kinds: { } kinds })
+        {
             q = q.Where(a => kinds.Contains(a.Kind));
+        }
         var term = _search.Trim().ToLowerInvariant();
-        if (term.Length > 0) q = q.Where(a => a.Email.Contains(term) || (a.IpAddress != null && a.IpAddress.Contains(term)));
+        if (term.Length > 0)
+        {
+            q = q.Where(a => a.Email.Contains(term) || (a.IpAddress != null && a.IpAddress.Contains(term)));
+        }
 
         var page = await q.OrderByDescending(a => a.TimeUtc).ThenByDescending(a => a.Id).Skip(_page * PageSize).Take(PageSize + 1).ToListAsync();
         _hasMore = page.Count > PageSize;

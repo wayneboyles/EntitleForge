@@ -32,7 +32,11 @@ public sealed class MachineId : IEquatable<MachineId>
     /// <exception cref="ArgumentException">The span is not <see cref="Length"/> bytes long.</exception>
     public static MachineId FromBytes(ReadOnlySpan<byte> bytes)
     {
-        if (bytes.Length != Length) throw new ArgumentException($"Machine id must be {Length} bytes.", nameof(bytes));
+        if (bytes.Length != Length)
+        {
+            throw new ArgumentException($"Machine id must be {Length} bytes.", nameof(bytes));
+        }
+
         return new MachineId(bytes.ToArray());
     }
 
@@ -57,7 +61,11 @@ public sealed class MachineId : IEquatable<MachineId>
     public static bool TryParse(string? text, out MachineId? id)
     {
         id = null;
-        if (!Base32.TryDecode(text, out var bytes) || bytes.Length != Length) return false;
+        if (!Base32.TryDecode(text, out var bytes) || bytes.Length != Length)
+        {
+            return false;
+        }
+
         id = new MachineId(bytes);
         return true;
     }

@@ -24,7 +24,11 @@ public static class Base32
 
         void Append(char c)
         {
-            if (groupSize > 0 && written > 0 && written % groupSize == 0) sb.Append(separator);
+            if (groupSize > 0 && written > 0 && written % groupSize == 0)
+            {
+                sb.Append(separator);
+            }
+
             sb.Append(c);
             written++;
         }
@@ -39,7 +43,11 @@ public static class Base32
                 bits -= 5;
             }
         }
-        if (bits > 0) Append(Alphabet[(buffer << (5 - bits)) & 31]);
+        if (bits > 0)
+        {
+            Append(Alphabet[(buffer << (5 - bits)) & 31]);
+        }
+
         return sb.ToString();
     }
 
@@ -52,15 +60,26 @@ public static class Base32
     public static bool TryDecode(string? text, out byte[] result)
     {
         result = [];
-        if (string.IsNullOrWhiteSpace(text)) return false;
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return false;
+        }
 
         var output = new List<byte>(text.Length * 5 / 8);
         int buffer = 0, bits = 0;
         foreach (var raw in text)
         {
-            if (raw is '-' or ' ' or '\t' or '\r' or '\n' or '=') continue;
+            if (raw is '-' or ' ' or '\t' or '\r' or '\n' or '=')
+            {
+                continue;
+            }
+
             int value = Map(char.ToUpperInvariant(raw));
-            if (value < 0) return false;
+            if (value < 0)
+            {
+                return false;
+            }
+
             buffer = (buffer << 5) | value;
             bits += 5;
             if (bits >= 8)

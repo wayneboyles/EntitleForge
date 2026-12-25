@@ -26,7 +26,11 @@ EntitleForge Admin runs as a Windows Service or under systemd on Linux. It is th
 
    If Windows blocks the script, run `Unblock-File .\Install-EntitleForgeAdmin.ps1` first.
 
-4. **In a browser on the server**, open <http://localhost:7080/Account/Setup> and create the first Administrator.
+4. **In a browser**, open <http://localhost:7080/Account/Setup> and create the first Administrator. It asks
+   for the setup code in `C:\ProgramData\EntitleForge\Admin\entitleforge-setup.txt`. Open that file as an administrator, for example
+   with `Get-Content` in the same PowerShell window. The file is deleted once the account exists.
+   To do this from another computer, first [make the app reachable](#make-it-reachable-from-other-machines). The page works from
+   anywhere, but use HTTPS: the code and the new password are sent through it.
 5. After adding a product, save a backup of its signing key on the product's keys tab. See [Back up](#back-up) for why.
 
 To **update**, repeat steps 1 to 3. Settings and data are kept.
@@ -43,16 +47,22 @@ the service's environment variables for that: any user of the server can read th
 
 The app only listens on `localhost` until you put a reverse proxy with HTTPS in front of it.
 
-> **Set `Api:KnownProxies` first.** Through a proxy on the same machine, every visitor appears to come from this machine.
-> Without this setting anyone could open the first-Administrator page, and HTTPS isn't enforced.
+> **Set `Api:KnownProxies` first.** Through a proxy on the same machine, every visitor appears
+> to come from this machine. If the proxy sends the headers below but isn't listed here, the portal and the API
+> refuse its visitors. If it doesn't send them, the app can't tell those visitors from local ones, and HTTPS isn't enforced.
 
 ```json
 "Api": {
   "KnownProxies": [ "127.0.0.1", "::1" ]
+},
+"Portal": {
+  "PublicUrl": "https://licensing.example.com"
 }
 ```
 
-The proxy must send `X-Forwarded-For` and `X-Forwarded-Proto`, and allow WebSockets.
+The proxy must send `X-Forwarded-For` and `X-Forwarded-Proto`, and allow WebSockets. nginx sends neither unless you configure it to.
+
+`Portal:PublicUrl` is the address customers use. Sign-in emails link to it; without it they contain only the code.
 
 ## Reset an Administrator on Windows
 

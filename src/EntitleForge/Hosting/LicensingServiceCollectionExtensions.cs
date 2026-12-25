@@ -8,7 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace EntitleForge.Hosting;
 
 /// <summary>
-/// Registers licensing with an app and enforces features on its endpoints.
+/// Registers licensing with an app.
 /// </summary>
 public static class LicensingServiceCollectionExtensions
 {
@@ -31,8 +31,16 @@ public static class LicensingServiceCollectionExtensions
         product.Validate();
 
         var options = services.AddOptions<LicensingOptions>();
-        if (configuration is not null) options.Bind(configuration.GetSection(LicensingOptions.Section));
-        if (configure is not null) options.Configure(configure);
+        if (configuration is not null)
+        {
+            options.Bind(configuration.GetSection(LicensingOptions.Section));
+        }
+
+        if (configure is not null)
+        {
+            options.Configure(configure);
+        }
+
         options.Validate(
                 o => o.RevalidateInterval >= TimeSpan.FromSeconds(1) && o.RevalidateInterval <= TimeSpan.FromDays(1),
                 $"{LicensingOptions.Section}:{nameof(LicensingOptions.RevalidateInterval)} must be between 1 second and 1 day.")
@@ -51,12 +59,15 @@ public static class LicensingServiceCollectionExtensions
 
         services.AddSingleton<ILicenseStore, LicenseFileStore>();
         if (product.OnlineCheck is not null)
+        {
             services.AddHttpClient<ILicenseCheckClient, HttpLicenseCheckClient>(c =>
             {
                 c.Timeout = TimeSpan.FromSeconds(60);
                 c.MaxResponseContentBufferSize =
                     HttpLicenseCheckClient.MaxResponseBytes; // answers are a few hundred bytes
             });
+        }
+
         services.AddSingleton<LicenseService>();
         services.AddHostedService<LicenseMonitor>();
         return services;

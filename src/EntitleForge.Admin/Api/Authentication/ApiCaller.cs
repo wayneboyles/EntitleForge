@@ -15,4 +15,14 @@ public static class ApiCaller
     /// <returns>True when the key may use every product, or this one.</returns>
     public static bool CanUseProduct(this ClaimsPrincipal user, ushort productId) =>
         user.HasClaim(ApiKeyDefaults.ProductClaim, ApiKeyDefaults.AllProducts) || user.HasClaim(ApiKeyDefaults.ProductClaim, productId.ToString());
+
+    /// <summary>
+    /// Gets the products the API key is limited to.
+    /// </summary>
+    /// <param name="user">The authenticated API client.</param>
+    /// <returns>The product ids, or null when the key may use every product.</returns>
+    public static List<ushort>? AllowedProducts(this ClaimsPrincipal user) =>
+        user.HasClaim(ApiKeyDefaults.ProductClaim, ApiKeyDefaults.AllProducts)
+            ? null
+            : user.FindAll(ApiKeyDefaults.ProductClaim).Select(c => ushort.Parse(c.Value)).ToList();
 }

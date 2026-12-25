@@ -63,6 +63,7 @@
                         </div>
                     </div>
                     <ValidationSummary class="text-danger small mt-2 mb-0" />
+                    @if (_error is not null) { <div class="alert alert-danger mt-3 mb-0" role="alert">@_error</div> }
                 </EditForm>
             </Authorized>
         </AuthorizeView>
@@ -115,7 +116,7 @@
     private Customer? _customer;
     private List<IssuedLicense> _licenses = [];
     private bool _loaded, _saved;
-    private string? _email;
+    private string? _email, _error;
     private PortalActivity? _lastSignIn;
     private List<PortalActivity> _activity = [];
 
@@ -138,10 +139,24 @@
 
     private async Task SaveAsync()
     {
-        await Me.RequireAsync(Policies.IssueLicenses);
+        _error = null;
+        _saved = false;
+        try
+        {
+            await Me.RequireAsync(Policies.IssueLicenses);
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            _error = ex.Message;
+            return;
+        }
+
         await using var db = await DbFactory.CreateDbContextAsync();
         var entity = await db.Customers.FindAsync(Id);
-        if (entity is null) return;
+        if (entity is null)
+        {
+            return;
+        }
         entity.Name = _customer!.Name.Trim();
         entity.Email = string.IsNullOrWhiteSpace(_customer.Email) ? null : _customer.Email.Trim();
         entity.Notes = _customer.Notes;

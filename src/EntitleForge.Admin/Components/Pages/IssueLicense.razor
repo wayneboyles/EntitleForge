@@ -210,10 +210,19 @@
         await using var db = await DbFactory.CreateDbContextAsync();
         _customers = await db.Customers.AsNoTracking().OrderBy(c => c.Name).ToListAsync();
 
-        if (CustomerId is { } cid && _customers.Any(c => c.Id == cid)) _request.CustomerId = cid;
+        if (CustomerId is { } cid && _customers.Any(c => c.Id == cid))
+        {
+            _request.CustomerId = cid;
+        }
         _request.OfflineOnly = OfflineOnlyFlag is "1" or "true";
-        if (ProductId is { } pid) SelectProduct((ushort)pid);
-        else if (_products.Count == 1) SelectProduct(_products[0].Id);
+        if (ProductId is >= 1 and <= ushort.MaxValue and var pid)
+        {
+            SelectProduct((ushort)pid);
+        }
+        else if (_products.Count == 1)
+        {
+            SelectProduct(_products[0].Id);
+        }
     }
 
     private void SelectProduct(ushort id)
@@ -242,8 +251,15 @@
         try
         {
             _request.CustomerRegistersMachine = _binding == Binding.Customer;
-            if (_binding != Binding.Machine) _request.MachineId = null;
-            else if (string.IsNullOrWhiteSpace(_request.MachineId)) { _error = "Enter the machine id, or choose another option under \"Works on\"."; return; }
+            if (_binding != Binding.Machine)
+            {
+                _request.MachineId = null;
+            }
+            else if (string.IsNullOrWhiteSpace(_request.MachineId))
+            {
+                _error = "Enter the machine id, or choose another option under \"Works on\".";
+                return;
+            }
 
             _request.CustomFeatures = _customize ? _customMask : null;
 

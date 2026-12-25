@@ -39,11 +39,26 @@ public sealed class ApiKeyService(IDbContextFactory<AdminDbContext> dbFactory, T
     public async Task<(ApiClient Client, string Key)> CreateAsync(NewApiClient request, string createdBy)
     {
         var name = request.Name.Trim();
-        if (name.Length is 0 or > 100) throw new ArgumentException("Give the key a name (up to 100 characters), e.g. the system that will use it.");
-        if (request.Scopes == ApiScopes.None) throw new ArgumentException("Choose at least one permission.");
-        if (!request.AllProducts && request.ProductIds.Count == 0) throw new ArgumentException("Choose the products this key may use, or allow all products.");
+        if (name.Length is 0 or > 100)
+        {
+            throw new ArgumentException("Give the key a name (up to 100 characters), e.g. the system that will use it.");
+        }
+
+        if (request.Scopes == ApiScopes.None)
+        {
+            throw new ArgumentException("Choose at least one permission.");
+        }
+
+        if (!request.AllProducts && request.ProductIds.Count == 0)
+        {
+            throw new ArgumentException("Choose the products this key may use, or allow all products.");
+        }
+
         var networks = ParseNetworks(request.AllowedNetworks);
-        if (request.ExpiresUtc is { } exp && exp <= time.GetUtcNow().UtcDateTime) throw new ArgumentException("The expiry date must be in the future.");
+        if (request.ExpiresUtc is { } exp && exp <= time.GetUtcNow().UtcDateTime)
+        {
+            throw new ArgumentException("The expiry date must be in the future.");
+        }
 
         var prefix = RandomNumberGenerator.GetString(PrefixAlphabet, PrefixLength);
         var secret = RandomNumberGenerator.GetString(SecretAlphabet, SecretLength);
@@ -89,7 +104,11 @@ public sealed class ApiKeyService(IDbContextFactory<AdminDbContext> dbFactory, T
     {
         await using var db = await dbFactory.CreateDbContextAsync();
         var client = await db.ApiClients.FindAsync(id) ?? throw new ArgumentException("That API key no longer exists.");
-        if (client.RevokedUtc is not null) return;
+        if (client.RevokedUtc is not null)
+        {
+            return;
+        }
+
         client.RevokedUtc = time.GetUtcNow().UtcDateTime;
         client.RevokedBy = revokedBy;
         await db.SaveChangesAsync();
@@ -106,18 +125,34 @@ public sealed class ApiKeyService(IDbContextFactory<AdminDbContext> dbFactory, T
     {
         var parts = presented.Split('_');
         if (parts.Length != 3 || parts[0] != KeyScheme || parts[1].Length != PrefixLength || parts[2].Length != SecretLength)
+        {
             return (null, "malformed key");
+        }
 
         await using var db = await dbFactory.CreateDbContextAsync();
         var client = await db.ApiClients.SingleOrDefaultAsync(c => c.KeyPrefix == parts[1]);
         // Hash even when the prefix is unknown, so timing doesn't reveal which prefixes exist.
         var hash = Hash(parts[2]);
-        if (client is null || !CryptographicOperations.FixedTimeEquals(hash, client.KeyHash)) return (null, "unknown key or wrong secret");
+        if (client is null || !CryptographicOperations.FixedTimeEquals(hash, client.KeyHash))
+        {
+            return (null, "unknown key or wrong secret");
+        }
 
         var now = time.GetUtcNow().UtcDateTime;
-        if (client.RevokedUtc is not null) return (null, $"key '{client.Name}' is revoked");
-        if (client.ExpiresUtc is { } exp && exp <= now) return (null, $"key '{client.Name}' expired");
-        if (!IsAllowedSource(client, remote)) return (null, $"key '{client.Name}' used from {remote}, which is not in its allowed networks");
+        if (client.RevokedUtc is not null)
+        {
+            return (null, $"key '{client.Name}' is revoked");
+        }
+
+        if (client.ExpiresUtc is { } exp && exp <= now)
+        {
+            return (null, $"key '{client.Name}' expired");
+        }
+
+        if (!IsAllowedSource(client, remote))
+        {
+            return (null, $"key '{client.Name}' used from {remote}, which is not in its allowed networks");
+        }
 
         if (client.LastUsedUtc is null || now - client.LastUsedUtc > LastUsedResolution)
         {
@@ -136,13 +171,32 @@ public sealed class ApiKeyService(IDbContextFactory<AdminDbContext> dbFactory, T
     /// <returns>True when the client allows any address, or the address is in one of its allowed networks.</returns>
     public static bool IsAllowedSource(ApiClient client, IPAddress? remote)
     {
-        if (client.AllowedNetworks.Count == 0) return true;
-        if (remote is null) return false;
-        if (remote.IsIPv4MappedToIPv6) remote = remote.MapToIPv4();
+        if (client.AllowedNetworks.Count == 0)
+        {
+            return true;
+        }
+
+        if (remote is null)
+        {
+            return false;
+        }
+
+        if (remote.IsIPv4MappedToIPv6)
+        {
+            remote = remote.MapToIPv4();
+        }
+
         foreach (var entry in client.AllowedNetworks)
         {
-            if (IPAddress.TryParse(entry, out var single) && single.Equals(remote)) return true;
-            if (IPNetwork.TryParse(entry, out var network) && network.Contains(remote)) return true;
+            if (IPAddress.TryParse(entry, out var single) && single.Equals(remote))
+            {
+                return true;
+            }
+
+            if (IPNetwork.TryParse(entry, out var network) && network.Contains(remote))
+            {
+                return true;
+            }
         }
         return false;
     }
@@ -158,9 +212,18 @@ public sealed class ApiKeyService(IDbContextFactory<AdminDbContext> dbFactory, T
         var result = new List<string>();
         foreach (var raw in (text ?? "").Split(['\n', '\r', ',', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
-            if (IPAddress.TryParse(raw, out var ip)) result.Add(ip.ToString());
-            else if (IPNetwork.TryParse(raw, out var net)) result.Add(net.ToString());
-            else throw new ArgumentException($"'{raw}' is not an IP address or CIDR range (e.g. 203.0.113.10 or 10.0.0.0/8).");
+            if (IPAddress.TryParse(raw, out var ip))
+            {
+                result.Add(ip.ToString());
+            }
+            else if (IPNetwork.TryParse(raw, out var net))
+            {
+                result.Add(net.ToString());
+            }
+            else
+            {
+                throw new ArgumentException($"'{raw}' is not an IP address or CIDR range (e.g. 203.0.113.10 or 10.0.0.0/8).");
+            }
         }
         return result;
     }

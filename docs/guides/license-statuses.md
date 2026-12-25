@@ -15,7 +15,7 @@
 | `ClockTampered` | The clock is earlier than a time the app has already seen | Correct the date and time |
 | `Revoked` | The server says the license was revoked, or doesn't know it | Contact the vendor |
 | `Replaced` | The license was moved to another machine | Enter the new key |
-| `CheckOverdue` | The server was out of reach for longer than the grace period | Restore the connection, then check again |
+| `CheckOverdue` | The server was out of reach for longer than the grace period, or the clock was ahead during the last check | Restore the connection, then check again |
 
 The last three only occur with [online checks](online-checks.md).
 

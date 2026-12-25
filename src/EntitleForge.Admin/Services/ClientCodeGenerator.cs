@@ -58,7 +58,11 @@ public static class ClientCodeGenerator
         foreach (var f in product.Features.OrderBy(f => f.Bit))
         {
             Summary("    ", Xml(string.IsNullOrWhiteSpace(f.Description) ? f.Name : f.Description));
-            if (f.IsRetired) L("    [Obsolete(\"This feature has been retired in EntitleForge.Admin.\")]");
+            if (f.IsRetired)
+            {
+                L("    [Obsolete(\"This feature has been retired in EntitleForge.Admin.\")]");
+            }
+
             L($"    {f.Key} = 1UL << {f.Bit},");
         }
         Summary("    ", "Every bit, including features added later.");
@@ -79,17 +83,26 @@ public static class ClientCodeGenerator
         L("        TrustedKeys = new Dictionary<byte, byte[]>");
         L("        {");
         foreach (var k in product.SigningKeys.Where(k => k.IsTrusted).OrderBy(k => k.Id))
+        {
             L($"            [{k.Id}] = Convert.FromBase64String(\"{Convert.ToBase64String(k.PublicKey)}\"), // {Comment(k.Name)}");
+        }
+
         L("        },");
         L("        Editions = new Dictionary<byte, string>");
         L("        {");
         foreach (var e in product.Editions.OrderBy(e => e.Code))
+        {
             L($"            [{e.Code}] = \"{Str(e.Name)}\",");
+        }
+
         L("        },");
         L("        Features =");
         L("        [");
         foreach (var f in product.Features.Where(f => !f.IsRetired).OrderBy(f => f.Bit))
+        {
             L($"            new(Feature.{f.Key}, \"{Str(f.Name)}\", \"{Str(f.Description ?? "")}\"),");
+        }
+
         L("        ],");
         if (product.OnlineCheckEnabled)
         {
