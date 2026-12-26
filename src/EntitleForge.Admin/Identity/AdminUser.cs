@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Identity;
 namespace EntitleForge.Admin.Identity;
 
 /// <summary>
-/// A local account that can sign in to EntitleForge Admin.
+/// A local account that can sign in to EntitleForge.
 /// </summary>
 public class AdminUser : IdentityUser
 {

@@ -1,5 +1,6 @@
 using EntitleForge.Checks;
 using EntitleForge.Hosting;
+using EntitleForge.Hosting.Storage;
 using EntitleForge.Keys;
 using EntitleForge.Products;
 using EntitleForge.Signing;
@@ -133,6 +134,64 @@ public sealed class LicenseServiceOnlineTests : IDisposable
         _app.Restart();
         Assert.Equal(LicenseStatus.Revoked, Service.Current.Status);
         Assert.False(Service.IsEnabled(TestFeature.Reports));
+    }
+
+    /// <summary>
+    /// A revocation that can't be saved holds while the app runs, and is saved as soon as that works again.
+    /// </summary>
+    [Fact]
+    public async Task A_revocation_that_cannot_be_saved_is_not_forgotten()
+    {
+        await Service.ActivateAsync(_app.Vendor.Issue(TestVendor.CreateLicense()), Ct);
+        _app.Store.FailSaves = true;
+        _server.Verdict = LicenseCheckVerdict.Revoked;
+        await Service.CheckOnlineAsync(Ct);
+        _server.IsReachable = false;
+
+        Service.Refresh();
+        Assert.Equal(LicenseStatus.Revoked, Service.Current.Status);
+
+        _app.Store.FailSaves = false;
+        Service.Refresh();
+        _app.Restart();
+        Assert.Equal(LicenseStatus.Revoked, Service.Current.Status);
+    }
+
+    /// <summary>
+    /// A grace period whose start can't be saved doesn't start again at every refresh.
+    /// </summary>
+    [Fact]
+    public void A_grace_period_that_cannot_be_saved_still_runs_out()
+    {
+        _app.Store.Stored = new StoredLicense(_app.Vendor.Issue(TestVendor.CreateLicense()), FakeTime.Start, FakeTime.Start);
+        _app.Store.FailSaves = true;
+        _app.Restart();
+        Assert.True(Service.IsLicensed);
+
+        _app.Time.Now = FakeTime.Start.AddDays(15);
+        Service.Refresh();
+
+        Assert.Equal(LicenseStatus.CheckOverdue, Service.Current.Status);
+    }
+
+    /// <summary>
+    /// A key that another instance of the app stored in the meantime wins over state that couldn't be saved.
+    /// </summary>
+    [Fact]
+    public async Task A_key_stored_by_another_instance_replaces_unsaved_state()
+    {
+        await Service.ActivateAsync(_app.Vendor.Issue(TestVendor.CreateLicense()), Ct);
+        _app.Store.FailSaves = true;
+        _server.Verdict = LicenseCheckVerdict.Revoked;
+        await Service.CheckOnlineAsync(Ct);
+
+        var other = new StoredLicense(_app.Vendor.Issue(TestVendor.CreateLicense(TestFeature.Analytics)), FakeTime.Start, FakeTime.Start, FakeTime.Start);
+        _app.Store.Stored = other;
+        _app.Store.FailSaves = false;
+        Service.Refresh();
+
+        Assert.True(Service.IsEnabled(TestFeature.Analytics));
+        Assert.Equal(other, _app.Store.Stored);
     }
 
     /// <summary>
@@ -369,6 +428,26 @@ public sealed class LicenseServiceOnlineTests : IDisposable
 
         _app.Time.Now = FakeTime.Start.AddDays(1);
         Assert.True(Service.IsCheckDue());
+    }
+
+    /// <summary>
+    /// After a wrong clock is corrected a check is due at once: the server can vouch for the time.
+    /// </summary>
+    [Fact]
+    public async Task A_check_is_due_when_the_clock_looks_set_back()
+    {
+        await Service.ActivateAsync(_app.Vendor.Issue(TestVendor.CreateLicense(expires: FakeTime.Start.AddDays(30))), Ct);
+        _app.Time.Now = FakeTime.Start.AddYears(5);
+        Service.Refresh();
+        Assert.Equal(LicenseStatus.Expired, Service.Current.Status);
+
+        _app.Time.Now = FakeTime.Start.AddHours(2);
+        Service.Refresh();
+        Assert.Equal(LicenseStatus.ClockTampered, Service.Current.Status);
+        Assert.True(Service.IsCheckDue());
+
+        await Service.CheckOnlineAsync(Ct);
+        Assert.True(Service.IsLicensed);
     }
 
     /// <summary>

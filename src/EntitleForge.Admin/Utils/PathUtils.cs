@@ -33,6 +33,17 @@ internal static class PathUtils
         Path.GetFullPath(Environment.ExpandEnvironmentVariables(path), Path.GetFullPath(contentRoot));
 
     /// <summary>
+    /// Finds the folder for all admin state, without creating it.
+    /// </summary>
+    /// <param name="configuration">The app's configuration, for "Admin:DataPath".</param>
+    /// <param name="contentRoot">The folder a relative path starts from.</param>
+    /// <returns>The absolute path of the data folder.</returns>
+    public static string FindDataPath(IConfiguration configuration, string contentRoot) =>
+        configuration["Admin:DataPath"] is { Length: > 0 } configured
+            ? Resolve(configured, contentRoot)
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "EntitleForge");
+
+    /// <summary>
     /// Finds the folder for all admin state, creating it if needed.
     /// </summary>
     /// <param name="configuration">The app's configuration, for "Admin:DataPath".</param>
@@ -40,10 +51,7 @@ internal static class PathUtils
     /// <returns>The absolute path of the data folder.</returns>
     public static string GetDataPath(IConfiguration configuration, string contentRoot)
     {
-        var dataDir = configuration["Admin:DataPath"] is { Length: > 0 } configured
-            ? Resolve(configured, contentRoot)
-            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "EntitleForgeAdmin");
-
+        var dataDir = FindDataPath(configuration, contentRoot);
         Directory.CreateDirectory(dataDir);
 
         return dataDir;

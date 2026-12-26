@@ -23,4 +23,13 @@ public sealed class FeatureMaskTests
         Assert.Equal(expected, FeatureMask.Of((Enum)feature));
         Assert.Equal(expected, new LicensedFeature(feature, "Name").Mask);
     }
+
+    /// <summary>
+    /// A missing feature is an error, not "no feature": that would need no license.
+    /// </summary>
+    [Fact]
+    public void Of_refuses_null()
+    {
+        Assert.Throws<ArgumentNullException>(() => FeatureMask.Of(null!));
+    }
 }

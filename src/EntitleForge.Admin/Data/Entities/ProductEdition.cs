@@ -47,7 +47,16 @@ public class ProductEdition
     public bool IsRetired { get; set; }
 
     /// <summary>
-    /// The feature mask written into keys of this edition.
+    /// The features the edition includes, also those retired since.
     /// </summary>
     public ulong EffectiveMask => IncludesAllFeatures ? LicenseData.AllFeatures : FeatureMask;
+
+    /// <summary>
+    /// Gets the feature mask written into new keys of this edition: without retired features, unless it includes everything.
+    /// </summary>
+    /// <param name="features">The product's features.</param>
+    /// <returns>The feature bits.</returns>
+    public ulong GetOfferedMask(IEnumerable<ProductFeature> features) => IncludesAllFeatures
+        ? LicenseData.AllFeatures
+        : features.Where(f => !f.IsRetired).Aggregate(0UL, (mask, f) => mask | f.Mask) & FeatureMask;
 }

@@ -170,6 +170,67 @@ public sealed class LicenseServiceTests : IDisposable
     }
 
     /// <summary>
+    /// The time is still recorded after a license expired, so setting the clock back doesn't revive it.
+    /// </summary>
+    [Fact]
+    public void Setting_the_clock_back_does_not_revive_an_expired_license()
+    {
+        Service.Activate(_app.Vendor.Issue(TestVendor.CreateLicense(expires: FakeTime.Start.AddDays(30))));
+        _app.Time.Now = FakeTime.Start.AddDays(60);
+        _app.Restart();
+        Assert.Equal(LicenseStatus.Expired, Service.Current.Status);
+
+        _app.Time.Now = FakeTime.Start.AddDays(1);
+        _app.Restart();
+
+        Assert.Equal(LicenseStatus.ClockTampered, Service.Current.Status);
+    }
+
+    /// <summary>
+    /// After the clock was ahead by mistake and has been corrected, a newly issued key gets the customer going again.
+    /// </summary>
+    [Fact]
+    public void A_newly_issued_key_recovers_from_a_clock_that_was_ahead()
+    {
+        Service.Activate(_app.Vendor.Issue(TestVendor.CreateLicense(expires: FakeTime.Start.AddDays(30))));
+        _app.Time.Now = FakeTime.Start.AddYears(5);
+        Service.Refresh();
+        _app.Time.Now = FakeTime.Start.AddDays(2);
+        Service.Refresh();
+        Assert.Equal(LicenseStatus.ClockTampered, Service.Current.Status);
+
+        var renewed = TestVendor.CreateLicense(expires: FakeTime.Start.AddDays(30)) with { IssuedUtc = FakeTime.Start.AddDays(2) };
+
+        Assert.Equal(LicenseStatus.Valid, Service.Activate(_app.Vendor.Issue(renewed)).Status);
+        _app.Restart();
+        Assert.True(Service.IsLicensed);
+    }
+
+    /// <summary>
+    /// Only a key that is new here and issued later resets the clock check: not the same key, one that isn't newer, or
+    /// one used before.
+    /// </summary>
+    [Fact]
+    public void An_earlier_key_does_not_reset_the_clock_check()
+    {
+        var perpetual = _app.Vendor.Issue(TestVendor.CreateLicense());
+        var sameDate = _app.Vendor.Issue(TestVendor.CreateLicense(expires: FakeTime.Start.AddDays(30)));
+        var newer = _app.Vendor.Issue(TestVendor.CreateLicense(expires: FakeTime.Start.AddDays(30)) with { IssuedUtc = FakeTime.Start.AddDays(1) });
+        _app.Time.Now = FakeTime.Start.AddDays(2);
+        Assert.True(Service.Activate(newer).IsValid);
+        _app.Time.Now = FakeTime.Start.AddDays(60);
+        Service.Refresh();
+        _app.Time.Now = FakeTime.Start.AddDays(2);
+
+        Assert.Equal(LicenseStatus.ClockTampered, Service.Activate(newer).Status);
+        Assert.Equal(LicenseStatus.ClockTampered, Service.Activate(sameDate).Status);
+
+        // A perpetual key doesn't depend on the clock, but must not be a way to use the expired one again.
+        Assert.True(Service.Activate(perpetual).IsValid);
+        Assert.Equal(LicenseStatus.ClockTampered, Service.Activate(newer).Status);
+    }
+
+    /// <summary>
     /// The clock doesn't matter for a license that never expires.
     /// </summary>
     [Fact]

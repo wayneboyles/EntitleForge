@@ -1,0 +1,38 @@
+# Runs EntitleForge. In the folder with this file:
+#
+#   Start:        docker compose up -d
+#   Setup code:   docker compose exec entitleforge entitleforge setup-code
+#   Then open:    http://localhost:7080/Account/Setup
+#   Update:       docker compose pull, then docker compose up -d
+#
+# Guide: https://github.com/wayneboyles/EntitleForge/blob/main/deployment/README.md
+name: entitleforge
+
+services:
+  entitleforge:
+    image: ghcr.io/wayneboyles/entitleforge:${ENTITLEFORGE_VERSION:-latest}
+    container_name: entitleforge
+    restart: unless-stopped
+    ports:
+      # Only this machine can connect. Keep it so, and put an HTTPS proxy in front for everyone else.
+      - "127.0.0.1:7080:7080"
+    volumes:
+      # The database and the signing keys. Back it up. "docker compose down --volumes" deletes it.
+      - data:/var/lib/entitleforge
+    environment:
+      # Any setting of appsettings.json, with two underscores between its parts. Behind an HTTPS proxy, set at least these.
+      # The first is the range of Docker's own networks, where the proxy's requests come from.
+      # Api__KnownProxies__0: "172.16.0.0/12"
+      # Portal__PublicUrl: "https://licensing.example.com"
+      TZ: Etc/UTC
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  data:
+    name: entitleforge

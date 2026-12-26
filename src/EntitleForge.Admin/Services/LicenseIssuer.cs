@@ -73,7 +73,7 @@ public sealed class LicenseIssuer(IDbContextFactory<AdminDbContext> dbFactory, S
         var signingKey = await keys.GetActiveAsync(product.Id)
                          ?? throw new InvalidOperationException($"{product.Name} has no active signing key. Set one on the product's Signing keys tab.");
 
-        var features = request.CustomFeatures ?? edition.EffectiveMask;
+        var features = request.CustomFeatures ?? edition.GetOfferedMask(product.Features);
         if (features == 0)
         {
             throw new ArgumentException("The license must include at least one feature.");

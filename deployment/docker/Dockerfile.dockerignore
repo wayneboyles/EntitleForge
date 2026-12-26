@@ -1,0 +1,7 @@
+# Send Docker only what the image needs, never a developer's database or keys.
+*
+!artifacts/admin/linux-x64
+!artifacts/admin/linux-arm64
+!deployment/linux/entitleforge
+!deployment/linux/appsettings.json
+!deployment/linux/appsettings.Production.json

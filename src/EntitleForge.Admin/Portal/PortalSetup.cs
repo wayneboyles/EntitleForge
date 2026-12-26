@@ -181,13 +181,20 @@ public static class PortalSetup
 
         endpoints.MapPost("/portal/sign-out", async Task<IResult> (HttpContext http, IAntiforgery antiforgery, PortalActivityLog activity) =>
         {
+            var result = await http.AuthenticateAsync(PortalDefaults.Scheme);
+            if (result.Principal is not { } customer)
+            {
+                return TypedResults.LocalRedirect("~/portal/sign-in"); // the session has already ended
+            }
+
+            // The form's token was made for the customer. The request's own user is the staff account, if any, for which it isn't valid.
+            http.User = customer;
             if (!await antiforgery.IsRequestValidAsync(http))
             {
                 return TypedResults.BadRequest();
             }
 
-            var result = await http.AuthenticateAsync(PortalDefaults.Scheme);
-            if (result.Principal?.FindFirst(PortalDefaults.EmailClaim)?.Value is { } email)
+            if (customer.FindFirst(PortalDefaults.EmailClaim)?.Value is { } email)
             {
                 await activity.RecordAsync(PortalActivityKind.SignedOut, email, http);
             }

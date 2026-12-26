@@ -1,3 +1,4 @@
+using System.Net;
 using System.Security.Claims;
 using System.Threading.RateLimiting;
 
@@ -13,6 +14,8 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+
+using IPNetwork = System.Net.IPNetwork;
 
 namespace EntitleForge.Admin.Api;
 
@@ -57,19 +60,43 @@ public static class LicenseApi
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = options.RateLimitPerMinute, Window = TimeSpan.FromMinutes(1) }));
         });
 
+        var (proxies, networks) = ParseKnownProxies(options.KnownProxies);
         services.Configure<ForwardedHeadersOptions>(o =>
         {
             o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
             o.KnownProxies.Clear();
             o.KnownIPNetworks.Clear();
-            foreach (var proxy in options.KnownProxies)
-            {
-                o.KnownProxies.Add(System.Net.IPAddress.Parse(proxy));
-            }
+            proxies.ForEach(o.KnownProxies.Add);
+            networks.ForEach(o.KnownIPNetworks.Add);
         });
 
         services.AddProblemDetails();
         return services;
+    }
+
+    private static (List<IPAddress> Proxies, List<IPNetwork> Networks) ParseKnownProxies(string[] values)
+    {
+        List<IPAddress> proxies = [];
+        List<IPNetwork> networks = [];
+        foreach (var value in values)
+        {
+            if (IPAddress.TryParse(value, out var address))
+            {
+                proxies.Add(address);
+            }
+            // A range of everything would let any visitor pose as another, or as this machine.
+            else if (IPNetwork.TryParse(value, out var network) && network.PrefixLength > 0)
+            {
+                networks.Add(network);
+            }
+            else
+            {
+                throw new InvalidOperationException(
+                    $"Api:KnownProxies has '{value}'. Use an IP address, or a range such as 172.18.0.0/16.");
+            }
+        }
+
+        return (proxies, networks);
     }
 
     private static void ApiKeyPolicy(Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder p, ApiScopes scope) =>
@@ -337,7 +364,7 @@ public static class LicenseApi
             .Where(p => !p.IsArchived).OrderBy(p => p.Name).ToListAsync();
         return TypedResults.Ok(products.Where(p => user.CanUseProduct(p.Id)).Select(p => new ProductDto(
             p.Id, p.Code, p.Name, p.Description,
-            p.Editions.Where(e => !e.IsRetired).OrderBy(e => e.Code).Select(e => new CatalogEditionDto(e.Code, e.Name, e.IncludesAllFeatures, FeatureKeys(e.EffectiveMask, p.Features))).ToList(),
+            p.Editions.Where(e => !e.IsRetired).OrderBy(e => e.Code).Select(e => new CatalogEditionDto(e.Code, e.Name, e.IncludesAllFeatures, FeatureKeys(e.GetOfferedMask(p.Features), p.Features))).ToList(),
             p.Features.Where(f => !f.IsRetired).OrderBy(f => f.Bit).Select(f => new FeatureDto(f.Key, f.Name, f.Description)).ToList())).ToList());
     }
 

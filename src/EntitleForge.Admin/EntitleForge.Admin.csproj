@@ -28,6 +28,11 @@
     </ItemGroup>
 
     <ItemGroup>
+        <!-- Only for "dotnet run". -->
+        <Content Update="appsettings.Development.json" CopyToPublishDirectory="Never" />
+    </ItemGroup>
+
+    <ItemGroup>
       <Folder Include="Data\Migrations\" />
     </ItemGroup>
 

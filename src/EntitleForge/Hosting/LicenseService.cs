@@ -39,6 +39,11 @@ public sealed class LicenseService
     private volatile StoredLicense? _stored;
 
     /// <summary>
+    /// True while <see cref="_stored"/> holds something the store doesn't, because saving failed. Guarded by <see cref="_gate"/>.
+    /// </summary>
+    private bool _hasUnsavedState;
+
+    /// <summary>
     /// Creates the service and loads the stored license.
     /// </summary>
     /// <param name="product">The product this app is.</param>
@@ -262,6 +267,7 @@ public sealed class LicenseService
                 var removed = new StoredLicense(null, prior.ActivatedUtc, Max(prior.LastSeenUtc, now), Removed: Remember(prior, except: null));
                 _store.Save(removed);
                 _stored = removed;
+                _hasUnsavedState = false;
             }
             _current = new(LicenseStatus.NotActivated, null);
         }
@@ -279,7 +285,7 @@ public sealed class LicenseService
         {
             before = _current;
             var now = _time.GetUtcNow();
-            var stored = _store.Load();
+            var stored = LoadStored();
 
             if (stored is { HasKey: true, ConfirmedUtc: null } && Product.OnlineCheck is not null)
             {
@@ -289,7 +295,8 @@ public sealed class LicenseService
             }
 
             after = Evaluate(stored, now);
-            if (after.Status is LicenseStatus.Valid or LicenseStatus.CheckOverdue && stored is not null
+            // Also once expired: otherwise setting the clock back to before the expiry date would revive the license.
+            if (after.Status is LicenseStatus.Valid or LicenseStatus.CheckOverdue or LicenseStatus.Expired && stored is not null
                 && now - stored.LastSeenUtc > TimeSpan.FromHours(1))
             {
                 // Save the newest time seen, at most once an hour so the disk is not written constantly.
@@ -305,7 +312,8 @@ public sealed class LicenseService
     }
 
     /// <summary>
-    /// Checks whether an online check should be made now: checks are on, a license is active and the interval has passed.
+    /// Checks whether an online check should be made now: checks are on, a license is active, and the interval has passed or
+    /// the clock looks set back (the server's time can settle that).
     /// </summary>
     /// <returns>True when a check is due.</returns>
     public bool IsCheckDue()
@@ -316,7 +324,8 @@ public sealed class LicenseService
         }
 
         var now = _time.GetUtcNow();
-        return stored.ConfirmedUtc is not { } confirmed || now - confirmed >= check.Interval || now < confirmed || stored.Verdict is not null;
+        return stored.ConfirmedUtc is not { } confirmed || now - confirmed >= check.Interval || now < confirmed || stored.Verdict is not null
+               || _current.Status == LicenseStatus.ClockTampered;
     }
 
     /// <summary>
@@ -399,7 +408,9 @@ public sealed class LicenseService
                 (confirmed, verdict) = (before.ConfirmedUtc, before.Verdict);
             }
 
-            var lastSeen = Max(prior?.LastSeenUtc, now);
+            // A clock that was ahead by mistake leaves a time in the future behind. A key that is new here and was issued later
+            // than the active one is the way out: its signed issue date, which Evaluate checks, is then the earliest time allowed.
+            var lastSeen = IsNewerKey(prior, license) ? now : Max(prior?.LastSeenUtc, now);
             if (answer is not null)
             {
                 (confirmed, verdict, lastSeen) = (now, null, answer.ServerTimeUtc);
@@ -423,6 +434,7 @@ public sealed class LicenseService
 
             _store.Save(candidate);
             _stored = candidate;
+            _hasUnsavedState = false;
             _current = result;
         }
 
@@ -538,6 +550,15 @@ public sealed class LicenseService
         return list.Count > RememberedLicenses ? list[..RememberedLicenses] : list;
     }
 
+    /// <summary>
+    /// Checks whether a license was issued later than the active one and was never active here before. An earlier license must
+    /// not qualify, or switching between two keys would reset the clock check.
+    /// </summary>
+    private static bool IsNewerKey(StoredLicense? prior, LicenseData license) =>
+        prior is { HasKey: true } && LicenseKeyCodec.TryDecode(prior.Key, out var active)
+        && license.IssuedUtc > active!.License.IssuedUtc
+        && prior.Removed?.Any(r => r.LicenseId == license.LicenseId) is not true;
+
     private static Guid? IdOf(string? key) => LicenseKeyCodec.TryDecode(key, out var d) ? d!.License.LicenseId : null;
 
     private static DateTimeOffset Max(DateTimeOffset? a, DateTimeOffset b) => a is { } x && x > b ? x : b;
@@ -568,9 +589,42 @@ public sealed class LicenseService
         }
     }
 
+    /// <summary>
+    /// Reads the store. After a failed save the state in memory is newer (it may hold a revocation), so that is kept and
+    /// saved again, unless another instance of the app has stored a different key since.
+    /// </summary>
+    private StoredLicense? LoadStored()
+    {
+        var loaded = _store.Load();
+        if (!_hasUnsavedState || _stored is not { } unsaved)
+        {
+            return loaded;
+        }
+
+        if (loaded is not null && loaded.Key != unsaved.Key)
+        {
+            _hasUnsavedState = false;
+            return loaded;
+        }
+
+        TrySave(unsaved);
+        return unsaved;
+    }
+
+    /// <summary>
+    /// Saves state that must not be lost when saving fails. The caller makes <paramref name="stored"/> the current state.
+    /// </summary>
     private void TrySave(StoredLicense stored)
     {
-        try { _store.Save(stored); }
-        catch (Exception ex) { _logger.LogWarning(ex, "Could not update the license store"); }
+        try
+        {
+            _store.Save(stored);
+            _hasUnsavedState = false;
+        }
+        catch (Exception ex)
+        {
+            _hasUnsavedState = true;
+            _logger.LogWarning(ex, "Could not update the license store. The change is kept in memory and saved again at the next refresh");
+        }
     }
 }

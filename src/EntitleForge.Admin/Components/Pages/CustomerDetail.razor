@@ -2,7 +2,7 @@
 @inject IDbContextFactory<AdminDbContext> DbFactory
 @inject CurrentUser Me
 
-<PageTitle>@(_customer?.Name ?? "Customer") · EntitleForge Admin</PageTitle>
+<PageTitle>@(_customer?.Name ?? "Customer") · EntitleForge</PageTitle>
 
 @if (_customer is null)
 {

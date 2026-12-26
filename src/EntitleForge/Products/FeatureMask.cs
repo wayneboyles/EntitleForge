@@ -10,7 +10,12 @@ public static class FeatureMask
     /// </summary>
     /// <param name="feature">A value of the product's Feature enum; several flags may be combined.</param>
     /// <returns>The feature bits.</returns>
-    public static ulong Of(Enum feature) => Convert.ToUInt64(feature);
+    /// <exception cref="ArgumentNullException"><paramref name="feature"/> is null. It must not count as "no feature", which needs no license.</exception>
+    public static ulong Of(Enum feature)
+    {
+        ArgumentNullException.ThrowIfNull(feature);
+        return Convert.ToUInt64(feature);
+    }
 
     /// <summary>
     /// Gets the bit mask of a Feature enum value.

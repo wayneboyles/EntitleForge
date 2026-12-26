@@ -23,11 +23,11 @@ internal sealed class ComponentRenderer(LicenseService license, Action<IServiceC
     /// <summary>
     /// Creates a feature gate with "open" as its content and "locked" as its alternative.
     /// </summary>
-    /// <param name="feature">The gate's feature.</param>
+    /// <param name="feature">The gate's feature, or null.</param>
     /// <param name="matchAny">Whether one of several features is enough.</param>
     /// <param name="showLocked">False leaves the alternative out.</param>
     /// <returns>The gate, ready to be rendered.</returns>
-    public static RenderFragment Gate(TestFeature feature, bool matchAny = false, bool showLocked = true) => builder =>
+    public static RenderFragment Gate(TestFeature? feature, bool matchAny = false, bool showLocked = true) => builder =>
     {
         builder.OpenComponent<FeatureGate>(0);
         builder.AddComponentParameter(1, nameof(FeatureGate.Feature), feature);

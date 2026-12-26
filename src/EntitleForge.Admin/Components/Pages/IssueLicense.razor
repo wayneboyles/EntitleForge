@@ -6,7 +6,7 @@
 @inject LicenseIssuer Issuer
 @inject NavigationManager Nav
 
-<PageTitle>Issue license · EntitleForge Admin</PageTitle>
+<PageTitle>Issue license · EntitleForge</PageTitle>
 
 <PageHeader Title="Issue license">
     <Pretitle>Licensing</Pretitle>
@@ -43,7 +43,7 @@
                     <select id="i-edition" class="form-select" @bind="SelectedEdition">
                         @foreach (var e in _product.Editions.Where(e => !e.IsRetired))
                         {
-                            <option value="@e.Code">@e.Name — @ProductService.DescribeFeatures(e.EffectiveMask, _product.Features)</option>
+                            <option value="@e.Code">@e.Name — @ProductService.DescribeFeatures(e.GetOfferedMask(_product.Features), _product.Features)</option>
                         }
                     </select>
                 </div>

@@ -19,7 +19,7 @@ public sealed class FeatureGate : ComponentBase
     [CascadingParameter] public LicenseValidationResult? License { get; set; }
 
     /// <summary>
-    /// A value of the product's Feature enum. No flags (Feature.None) always shows the content.
+    /// A value of the product's Feature enum. No flags (Feature.None) always shows the content; null never does.
     /// </summary>
     [Parameter, EditorRequired] public Enum Feature { get; set; } = null!;
 
@@ -42,6 +42,11 @@ public sealed class FeatureGate : ComponentBase
     {
         get
         {
+            if (Feature is null)
+            {
+                return false; // left out, or a lookup that found nothing: a mistake must not give the content away
+            }
+
             var mask = FeatureMask.Of(Feature);
             if (mask == 0)
             {

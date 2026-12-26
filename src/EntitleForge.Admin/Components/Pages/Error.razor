@@ -2,12 +2,12 @@
 @attribute [AllowAnonymous]
 @using System.Diagnostics
 
-<PageTitle>Error · EntitleForge Admin</PageTitle>
+<PageTitle>Error · EntitleForge</PageTitle>
 
 <div class="empty">
     <div class="empty-header">500</div>
     <h1 class="empty-title">Something went wrong</h1>
-    <p class="empty-subtitle text-secondary">An error occurred while processing your request. The details are in the EntitleForge Admin log.</p>
+    <p class="empty-subtitle text-secondary">An error occurred while processing your request. The details are in the EntitleForge log.</p>
     @if (ShowRequestId)
     {
         <p class="text-secondary small">Request ID: <code>@RequestId</code></p>

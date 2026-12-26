@@ -1,4 +1,5 @@
 using EntitleForge.AspNetCore.Components;
+using EntitleForge.Keys;
 using EntitleForge.Testing;
 using Microsoft.AspNetCore.Components;
 
@@ -58,6 +59,18 @@ public sealed class FeatureGateTests : IDisposable
 
         _installation.Service.Activate(_installation.Vendor.Issue(TestVendor.CreateLicense()));
         Assert.Equal("open", await RenderAsync(ComponentRenderer.Gate(TestFeature.None, matchAny)));
+    }
+
+    /// <summary>
+    /// A gate whose feature is missing stays locked, even with a license for everything.
+    /// </summary>
+    [Fact]
+    public async Task A_gate_without_a_feature_is_locked()
+    {
+        Assert.Equal("locked", await RenderAsync(ComponentRenderer.Gate(null)));
+
+        _installation.Service.Activate(_installation.Vendor.Issue(TestVendor.CreateLicense() with { Features = LicenseData.AllFeatures }));
+        Assert.Equal("locked", await RenderAsync(ComponentRenderer.Gate(null)));
     }
 
     /// <summary>

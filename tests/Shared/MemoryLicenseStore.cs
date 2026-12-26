@@ -13,6 +13,11 @@ internal sealed class MemoryLicenseStore : ILicenseStore
     public StoredLicense? Stored { get; set; }
 
     /// <summary>
+    /// True to make every save fail, like a full or read-only disk.
+    /// </summary>
+    public bool FailSaves { get; set; }
+
+    /// <summary>
     /// Always "memory".
     /// </summary>
     public string Location => "memory";
@@ -32,7 +37,16 @@ internal sealed class MemoryLicenseStore : ILicenseStore
     /// Replaces the stored license.
     /// </summary>
     /// <param name="license">The license to store.</param>
-    public void Save(StoredLicense license) => Stored = license;
+    /// <exception cref="IOException"><see cref="FailSaves"/> is on.</exception>
+    public void Save(StoredLicense license)
+    {
+        if (FailSaves)
+        {
+            throw new IOException("There is not enough space on the disk.");
+        }
+
+        Stored = license;
+    }
 
     /// <summary>
     /// Forgets the stored license.
