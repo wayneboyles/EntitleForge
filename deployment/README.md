@@ -109,30 +109,139 @@ command line still override it. If the file is missing, the app doesn't start.
 
 ## Make it reachable from other machines
 
-The app only listens on `localhost` until you put a reverse proxy with HTTPS in front of it.
+The app only listens on `localhost`. For everyone else, put a reverse proxy with HTTPS in front of it. The examples use
+[Caddy](https://caddyserver.com/docs/install) or nginx on the same server, and the name `licensing.example.com`.
 
-> **Set `Api:KnownProxies` first.** Through a proxy on the same machine, every visitor appears
-> to come from this machine. If the proxy sends the headers below but isn't listed here, the portal and the API
-> refuse its visitors. If it doesn't send them, the app can't tell those visitors from local ones, and HTTPS isn't enforced.
+A free certificate from Let's Encrypt needs a public name that points to the server, and ports 80 and 443 open to the internet. Never
+open port 7080.
+
+### 1. Tell EntitleForge about the proxy
+
+Add this to the [settings file](#running-entitleforge-on-a-server), then restart EntitleForge:
 
 ```json
 "Api": {
-  "KnownProxies": [ "127.0.0.1", "::1" ]
+  "KnownProxies": [ "127.0.0.1", "::1" ],
+  "PublicUrl": "https://licensing.example.com"
 },
 "Portal": {
   "PublicUrl": "https://licensing.example.com"
 }
 ```
 
-`Api:KnownProxies` also takes a range, such as `172.18.0.0/16`, for a proxy whose address changes. Everything in the range is
-trusted to say who the visitor is, so never use a range that visitors can connect from.
+> **Don't skip `Api:KnownProxies`.** Through a proxy on the same machine, every visitor appears to come from this machine. If the
+> proxy sends the headers below but isn't listed here, the portal and the API refuse its visitors. If it doesn't send them, the app
+> can't tell those visitors from local ones, and HTTPS isn't enforced.
 
-With Docker and a proxy on the same computer, the proxy's requests come from Docker's own network. Uncomment the two lines for it
-in `compose.yaml`, and keep `127.0.0.1` in `ports`.
+- `Api:KnownProxies` also takes a range, such as `172.18.0.0/16`, for a proxy whose address changes. Everything in the range is
+  trusted to say who the visitor is, so never use a range that visitors can connect from.
+- `Api:PublicUrl` is where installed apps do their online license checks. It goes into the `ProductLicense.cs` that you generate.
+- `Portal:PublicUrl` is the address customers use. Sign-in emails link to it; without it they contain only the code.
 
-The proxy must send `X-Forwarded-For` and `X-Forwarded-Proto`, and allow WebSockets. nginx sends neither unless you configure it to.
+### 2. Set up the proxy
 
-`Portal:PublicUrl` is the address customers use. Sign-in emails link to it; without it they contain only the code.
+**Caddy** gets the certificate, renews it and sends the headers by itself. This is the whole `Caddyfile`, which is
+`/etc/caddy/Caddyfile` on Linux:
+
+```caddyfile
+licensing.example.com {
+	reverse_proxy 127.0.0.1:7080
+}
+```
+
+Then run `sudo systemctl reload caddy`. On Windows, keep `caddy.exe` and the `Caddyfile` in a folder that only administrators can
+change, such as `C:\Program Files\Caddy`, and [run Caddy as a service](https://caddyserver.com/docs/running#windows-service).
+
+**nginx** needs the headers and WebSockets spelled out. Save this as `/etc/nginx/conf.d/entitleforge.conf`:
+
+```nginx
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name licensing.example.com;
+
+    location / {
+        proxy_pass http://127.0.0.1:7080;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+    }
+}
+```
+
+Then check it, load it, and let [Certbot](https://certbot.eff.org/) add HTTPS to it:
+
+```bash
+sudo nginx -t && sudo systemctl reload nginx
+sudo certbot --nginx --redirect -d licensing.example.com
+```
+
+On RHEL and Fedora, SELinux blocks nginx from connecting to the app until you run `sudo setsebool -P httpd_can_network_connect 1`.
+
+**Another proxy** must keep the `Host` header, send `X-Forwarded-For` and `X-Forwarded-Proto`, and allow WebSockets.
+
+### 3. Check it
+
+From another computer, open `https://licensing.example.com/portal`. You should see the customer portal's sign-in page.
+
+| You see | Cause |
+| --- | --- |
+| *The customer portal is only available over HTTPS* | `Api:KnownProxies` doesn't list the proxy, or the proxy doesn't send `X-Forwarded-Proto` |
+| Staff pages open, but buttons do nothing | The proxy doesn't pass on WebSockets |
+| Error 502 | EntitleForge isn't running, or SELinux blocks nginx |
+
+### With Docker
+
+Let Caddy run next to EntitleForge. In `compose.yaml`, uncomment the settings that start with `Api__KnownProxies__0` and
+`Portal__PublicUrl`. If installed apps do online license checks, also add `Api__PublicUrl` with the same address. Then add this under
+`services`:
+
+```yaml
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    command: caddy reverse-proxy --from licensing.example.com --to entitleforge:7080
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddy:/data
+```
+
+Add `caddy:` under `volumes` at the end of the file as well, then run `docker compose up -d`. With a proxy outside Docker, on the same
+computer, uncomment the same two settings and use the examples above. Either way, keep `127.0.0.1` in the `ports` of `entitleforge`.
+
+### Keep the staff pages private
+
+The examples also make the staff sign-in page public. To publish only the portal and the API, give each a port of its own. The
+portal's port serves nothing but the portal, and the API's port nothing but the API:
+
+```json
+"Urls": "http://localhost:7080;http://localhost:7081;http://localhost:7082",
+"Api": { "Port": 7082 },
+"Portal": { "Port": 7081 }
+```
+
+Add these to the settings from step 1, restart EntitleForge, and point the proxy at the new ports. With Caddy:
+
+```caddyfile
+licensing.example.com {
+	redir / /portal
+	reverse_proxy /api/* 127.0.0.1:7082
+	reverse_proxy 127.0.0.1:7081
+}
+```
+
+With nginx, use one `location` for `/api/` and one for `/`, each with the same `proxy_set_header` lines. Staff then open
+<http://localhost:7080> on the server, or through an SSH tunnel.
 
 ## Reset an Administrator
 
