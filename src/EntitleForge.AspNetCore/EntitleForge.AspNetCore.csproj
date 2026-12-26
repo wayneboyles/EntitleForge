@@ -1,5 +1,10 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
+    <PropertyGroup>
+      <Title>EntitleForge.AspNetCore</Title>
+      <Description>Lock ASP.NET Core endpoints, Blazor pages and parts of a page by licensed feature, with EntitleForge license keys.</Description>
+    </PropertyGroup>
+
     <ItemGroup>
         <FrameworkReference Include="Microsoft.AspNetCore.App" />
     </ItemGroup>
@@ -11,6 +16,7 @@
     <!-- The package icon named in common.props. -->
     <ItemGroup>
       <None Include="..\EntitleForge\icon.png" Link="icon.png" Pack="true" PackagePath="/" Visible="false" />
+      <None Update="README.md" Pack="true" PackagePath="/" />
     </ItemGroup>
 
 </Project>

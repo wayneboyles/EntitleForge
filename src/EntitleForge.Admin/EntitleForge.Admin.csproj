@@ -2,6 +2,8 @@
 
     <PropertyGroup>
         <Title>EntitleForge.Admin</Title>
+        <!-- The Admin app is never published as a NuGet package. -->
+        <IsPackable>false</IsPackable>
     </PropertyGroup>
     
     <PropertyGroup>
