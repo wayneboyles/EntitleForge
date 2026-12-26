@@ -2,3 +2,6 @@
 *.sh                    text eol=lf
 deployment/linux/**     text eol=lf
 deployment/docker/**    text eol=lf
+
+# cmd.exe can misread batch files without Windows line endings.
+*.cmd                   text eol=crlf

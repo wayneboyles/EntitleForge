@@ -61,33 +61,35 @@ container never look local. [Set up a proxy](#make-it-reachable-from-other-machi
 
 ## Install on Windows
 
-1. **On your development PC**, from the repository root, publish the app. This includes .NET, so the server doesn't need it:
+For Windows 10, Windows 11 and Windows Server 2016 or later, on x64. .NET is included.
 
-   ```powershell
-   .\scripts\publish-admin.ps1 -Runtime win-x64
-   ```
+1. Download `entitleforge-windows-x64.msi` from the [releases page](https://github.com/wayneboyles/EntitleForge/releases) and
+   open it. The installer isn't signed yet, so Windows warns about an unknown publisher. Compare its checksum with the one on the
+   releases page first: `Get-FileHash .\entitleforge-windows-x64.msi`.
+2. On the last page, leave *Open EntitleForge in the browser* ticked. The first page asks for a setup code: open the Start menu,
+   *EntitleForge*, *Show setup code*.
+3. Create the first Administrator. To do this from another computer, first
+   [make the app reachable](#make-it-reachable-from-other-machines), and use HTTPS: the code and the new password are sent through it.
+4. After adding a product, save a backup of its signing key on the product's keys tab. See [Back up](#back-up) for why.
 
-2. Copy the folder `artifacts\admin\win-x64` to `C:\Temp\EntitleForge` on the server. Also copy `deployment\windows\Install-EntitleForge.ps1`.
-3. **On the server**, in PowerShell opened with *Run as administrator*:
+To install without any questions, run this in a prompt opened with *Run as administrator*:
 
-   ```powershell
-   .\Install-EntitleForge.ps1 -SourcePath C:\Temp\EntitleForge
-   ```
+```powershell
+msiexec /i entitleforge-windows-x64.msi /qn /l*v install.log
+```
 
-   If Windows blocks the script, run `Unblock-File .\Install-EntitleForge.ps1` first.
+To **update**, open the newer `.msi`. Settings and data are kept. If an update fails, Windows puts the old version back.
 
-   If it stops because a folder belongs to someone else, look at what is in that folder and who made it. Any user can create
-   folders in `C:\ProgramData`, and would keep access to the licenses and signing keys. Move the folder away and run the script again.
-   Only if you made it yourself, take it over for Administrators instead: `icacls <folder> /setowner *S-1-5-32-544 /T`.
+To **remove** it, use *Installed apps* in Windows Settings. The data folder and `appsettings.Production.json` are always kept. Don't
+delete the data folder without a backup of the signing keys.
 
-4. **In a browser**, open <http://localhost:7080/Account/Setup> and create the first Administrator. It asks
-   for the setup code in `C:\ProgramData\EntitleForge\entitleforge-setup.txt`. Open that file as an administrator, for example
-   with `Get-Content` in the same PowerShell window. The file is deleted once the account exists.
-   To do this from another computer, first [make the app reachable](#make-it-reachable-from-other-machines). The page works from
-   anywhere, but use HTTPS: the code and the new password are sent through it.
-5. After adding a product, save a backup of its signing key on the product's keys tab. See [Back up](#back-up) for why.
+### If the install stops
 
-To **update**, repeat steps 1 to 3. Settings and data are kept.
+Open Event Viewer, *Windows Logs*, *Application*, and look for the sources `EntitleForge` and `MsiInstaller`.
+
+If a folder belongs to someone else, look at what is in it and who made it. Any user can create folders in `C:\ProgramData`, and
+would keep access to the licenses and signing keys. Move the folder away and install again. Only if you made it yourself, take it
+over for Administrators instead: `icacls <folder> /setowner *S-1-5-32-544 /T`.
 
 ## Settings on Windows
 
@@ -137,11 +139,7 @@ The proxy must send `X-Forwarded-For` and `X-Forwarded-Proto`, and allow WebSock
 On Linux, run `sudo entitleforge reset-admin <user>`. With Docker, run
 `docker compose exec entitleforge entitleforge reset-admin <user>`.
 
-On Windows, in PowerShell opened with *Run as administrator*:
-
-```powershell
-& "$env:ProgramFiles\EntitleForge\EntitleForge.Admin.exe" --reset-admin <user>
-```
+On Windows, in a prompt opened with *Run as administrator*, run `entitleforge reset-admin <user>`.
 
 ## Back up
 
@@ -179,14 +177,3 @@ docker compose start
 Use the same steps to turn a copy you ran from a console into a service: its key ring belongs to your account, not the service's.
 
 Coming from Linux, copy `dp-keys` too, and skip step 4.
-
-## Remove from Windows
-
-In PowerShell opened with *Run as administrator*:
-
-```powershell
-Stop-Service EntitleForge
-sc.exe delete EntitleForge
-```
-
-This leaves the app and data folders. Don't delete the data folder without a backup of the signing keys.

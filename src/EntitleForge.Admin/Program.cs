@@ -22,6 +22,13 @@ var builder = WebApplication.CreateBuilder(new WebApplicationOptions
 // Settings an installer keeps outside the app's folder. Must run before anything reads the settings.
 ExternalSettings.Add(builder.Configuration, builder.Environment.ContentRootPath);
 
+// Used by the Windows installer. Before anything below creates the data folder.
+if (OperatingSystem.IsWindows() && args.Contains(WindowsDataFolder.Option))
+{
+    Environment.ExitCode = WindowsDataFolder.Run(PathUtils.FindDataPath(builder.Configuration, builder.Environment.ContentRootPath));
+    return;
+}
+
 // Use systemd (Type=notify): reports "ready" once the database is migrated
 // and Kestrel is listening.  A no-op elsewhere.
 builder.Host.UseSystemd();

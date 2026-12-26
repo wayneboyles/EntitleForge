@@ -1,0 +1,108 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui"
+     xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
+  <!-- The account NT SERVICE\EntitleForge. Windows derives it from the service's name: "sc.exe showsid EntitleForge". -->
+  <?define ServiceSid = "S-1-5-80-2974192161-1889753211-790379962-4142491759-3578981600" ?>
+
+  <!-- UpgradeCode is permanent: Windows uses it to find the installed version. -->
+  <Package Name="EntitleForge" Manufacturer="EntitleForge" Version="$(ProductVersion)"
+           UpgradeCode="7C1B5B0E-6E0B-4C0B-9C39-6A3C8B7E5D21" Scope="perMachine" Compressed="yes">
+    <!-- Inside the transaction, so an update that fails puts the old version back. -->
+    <MajorUpgrade Schedule="afterInstallInitialize"
+                  DowngradeErrorMessage="A newer version of EntitleForge is already installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <Icon Id="AppIcon" SourceFile="EntitleForge.ico" />
+    <Property Id="ARPPRODUCTICON" Value="AppIcon" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/wayneboyles/EntitleForge/blob/main/deployment/README.md" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="EntitleForge">
+        <!-- A folder of its own, because it goes on the PATH. -->
+        <Directory Id="COMMANDFOLDER" Name="bin" />
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="ShortcutFolder" Name="EntitleForge" />
+    </StandardDirectory>
+
+    <Feature Id="Main">
+      <Files Directory="INSTALLFOLDER" Include="$(AppFolder)\**">
+        <Exclude Files="$(AppFolder)\EntitleForge.Admin.exe" />
+      </Files>
+      <ComponentGroupRef Id="Service" />
+      <ComponentGroupRef Id="Command" />
+    </Feature>
+
+    <UIRef Id="Setup" />
+  </Package>
+
+  <Fragment>
+    <ComponentGroup Id="Service">
+      <Component Directory="INSTALLFOLDER">
+        <File Id="AppExe" Source="$(AppFolder)\EntitleForge.Admin.exe" KeyPath="yes" />
+        <!-- The service's name is permanent: its account, and so the encryption of the signing keys, depends on it. -->
+        <ServiceInstall Name="EntitleForge" DisplayName="EntitleForge" Description="Issues and manages EntitleForge licenses."
+                        Type="ownProcess" Start="auto" ErrorControl="normal" Account="NT SERVICE\EntitleForge">
+          <util:ServiceConfig FirstFailureActionType="restart" SecondFailureActionType="restart" ThirdFailureActionType="restart"
+                              ResetPeriodInDays="1" RestartServiceDelayInSeconds="5" />
+        </ServiceInstall>
+        <ServiceControl Name="EntitleForge" Start="install" Stop="both" Remove="uninstall" Wait="yes" />
+        <!-- The service's account may not register this itself. -->
+        <util:EventSource Log="Application" Name="EntitleForge"
+                          EventMessageFile="[INSTALLFOLDER]System.Diagnostics.EventLog.Messages.dll" />
+      </Component>
+
+      <!-- Kept by updates and by removal. It may hold the SMTP password, so only administrators and the service can read it. -->
+      <Component Directory="INSTALLFOLDER" Permanent="yes" NeverOverwrite="yes">
+        <File Source="appsettings.Production.json" KeyPath="yes">
+          <PermissionEx Sddl="O:BAG:SYD:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;FR;;;$(ServiceSid))" />
+        </File>
+      </Component>
+    </ComponentGroup>
+
+    <!-- The app makes the data folder, as SYSTEM, because it can refuse one that somebody else made: see WindowsDataFolder.
+         The folder isn't part of this package, so removing EntitleForge never touches it. -->
+    <SetProperty Id="PrepareDataFolder" Value="&quot;[#AppExe]&quot; --prepare-data-folder" Before="PrepareDataFolder"
+                 Sequence="execute" />
+    <CustomAction Id="PrepareDataFolder" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec" Execute="deferred"
+                  Impersonate="no" Return="check" />
+    <InstallExecuteSequence>
+      <!-- An update would find the folder as the first install left it. -->
+      <Custom Action="PrepareDataFolder" Before="InstallServices" Condition="NOT Installed AND NOT WIX_UPGRADE_DETECTED" />
+    </InstallExecuteSequence>
+  </Fragment>
+
+  <Fragment>
+    <ComponentGroup Id="Command">
+      <Component Directory="COMMANDFOLDER">
+        <File Source="entitleforge.cmd" KeyPath="yes">
+          <Shortcut Name="Show setup code" Directory="ShortcutFolder" Advertise="yes" Arguments="setup-code --wait"
+                    Description="Shows the code that first-run setup asks for" />
+        </File>
+        <Environment Name="PATH" Value="[COMMANDFOLDER]" Part="last" Action="set" System="yes" />
+      </Component>
+      <Component Directory="COMMANDFOLDER">
+        <File Id="ShortcutIcon" Source="EntitleForge.ico" KeyPath="yes" />
+        <util:InternetShortcut Id="AppShortcut" Name="EntitleForge" Directory="ShortcutFolder" Target="http://localhost:7080/"
+                               IconFile="[#ShortcutIcon]" IconIndex="0" />
+        <RemoveFolder Directory="ShortcutFolder" On="uninstall" />
+      </Component>
+    </ComponentGroup>
+  </Fragment>
+
+  <Fragment>
+    <UI Id="Setup">
+      <ui:WixUI Id="WixUI_Minimal" />
+      <!-- Without an account, the app itself goes to first-run setup. -->
+      <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="OpenApp"
+               Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed" />
+    </UI>
+    <WixVariable Id="WixUILicenseRtf" Value="$(LicenseRtf)" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Open EntitleForge in the browser" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALTEXT"
+              Value="On a new install the browser asks for a setup code. To see it, open the Start menu, EntitleForge, Show setup code." />
+    <Property Id="WixShellExecTarget" Value="http://localhost:7080/" />
+    <CustomAction Id="OpenApp" BinaryRef="Wix4UtilCA_X64" DllEntry="WixShellExec" Impersonate="yes" Return="ignore" />
+  </Fragment>
+</Wix>

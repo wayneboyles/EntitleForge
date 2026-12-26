@@ -1,0 +1,21 @@
+<!-- Builds the Windows installer. Use scripts/pack-msi.ps1. Not in EntitleForge.slnx, because it only builds on Windows. -->
+<Project Sdk="WixToolset.Sdk/7.0.1">
+
+  <PropertyGroup>
+    <!-- Accepts the WiX license: https://docs.firegiant.com/wix/osmf/. Revenue-generating use can require paying its fee. -->
+    <AcceptEula>wix7</AcceptEula>
+    <OutputName>entitleforge-windows-x64</OutputName>
+    <InstallerPlatform>x64</InstallerPlatform>
+    <DefineConstants>ProductVersion=$(ProductVersion);AppFolder=$(AppFolder);LicenseRtf=$(LicenseRtf)</DefineConstants>
+    <!-- Everything goes in the one .msi file. -->
+    <DebugType>none</DebugType>
+    <!-- It wants a language on every file with a version. Files of .NET have none, and nothing here uses it. -->
+    <SuppressIces>ICE60</SuppressIces>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="WixToolset.UI.wixext" Version="7.0.1" />
+    <PackageReference Include="WixToolset.Util.wixext" Version="7.0.1" />
+  </ItemGroup>
+
+</Project>

@@ -17,6 +17,7 @@ dotnet run --project src/EntitleForge.Admin -- --reset-admin <user>   # create/r
 ./scripts/publish-admin.ps1                       # the app for win-x64, linux-x64 and linux-arm64, in artifacts/admin
 ./scripts/pack-linux.ps1                          # .deb and .rpm from it, in artifacts/linux (needs Docker)
 ./scripts/pack-docker.ps1                         # the Docker image from it, for the local Docker
+./scripts/pack-msi.ps1                            # the Windows installer from it, in artifacts/windows (Windows only)
 
 dotnet tool restore                               # dotnet-ef and docfx, from dotnet-tools.json
 dotnet ef migrations add <Name> --project src/EntitleForge.Admin --output-dir Data/Migrations
@@ -72,9 +73,10 @@ Shipped apps and issued keys depend on these:
 - Business services are singletons that create short-lived contexts from `IDbContextFactory<AdminDbContext>`. They report user-facing errors as `ArgumentException` (bad input) or `InvalidOperationException` (state conflict), which pages display and the API's issue endpoint maps to 400 and 409.
 - `ulong` feature masks need the `maskConverter` in `AdminDbContext`, because SQLite has no unsigned 64-bit type.
 - `<Icon Name="..."/>` throws for icons not listed in `Components/Shared/TablerIcons.cs`; add the SVG path there first.
-- Admin must run as a Windows Service, under systemd and from a console. Resolve configured paths with `PathUtils.Resolve`, never against the current folder (a Windows Service starts in System32). `deployment/` has the Windows installer and server guide. Its service name `EntitleForge` is permanent once released: the service account, and so the DPAPI-encrypted key ring, depends on it.
+- Admin must run as a Windows Service, under systemd and from a console. Resolve configured paths with `PathUtils.Resolve`, never against the current folder (a Windows Service starts in System32). `deployment/` has the installers and the server guide. The Windows service's name `EntitleForge` is permanent once released: the service account, and so the DPAPI-encrypted key ring, depends on it.
 - Users see the product as "EntitleForge", never "EntitleForge Admin". Use `EntitleForge.Admin` only for the project itself.
 - The Linux packages and the Docker image share `/opt/entitleforge`, `/etc/entitleforge`, `/var/lib/entitleforge` and the `entitleforge` command, all from `deployment/linux`. Removing a package never deletes the data folder.
+- `scripts/test-msi.ps1` tests the Windows installer by installing it for real, so only run it in Windows Sandbox or on a spare machine. Run it after any change to `deployment/windows/msi`: it proves that the signing keys survive an update. The MSI's `UpgradeCode` is permanent. The data folder is made by the app (`WindowsDataFolder`), not by the MSI, so removal can't delete it.
 - `Admin:SettingsFile` names a settings file outside the app's folder (`ExternalSettings`). Installers set it; the app never guesses a location.
 - Without `Email:Smtp:Host`, portal emails (including sign-in codes) are written to `mail-outbox/` instead of sent.
 
