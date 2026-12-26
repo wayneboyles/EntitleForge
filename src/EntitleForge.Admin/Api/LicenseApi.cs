@@ -337,7 +337,7 @@ public static class LicenseApi
             .Where(p => !p.IsArchived).OrderBy(p => p.Name).ToListAsync();
         return TypedResults.Ok(products.Where(p => user.CanUseProduct(p.Id)).Select(p => new ProductDto(
             p.Id, p.Code, p.Name, p.Description,
-            p.Editions.Where(e => !e.IsRetired).OrderBy(e => e.Code).Select(e => new CatalogEditionDto(e.Code, e.Name, e.IncludesAllFeatures, FeatureKeys(e.EffectiveMask, p.Features))).ToList(),
+            p.Editions.Where(e => !e.IsRetired).OrderBy(e => e.Code).Select(e => new CatalogEditionDto(e.Code, e.Name, e.IncludesAllFeatures, FeatureKeys(e.GetOfferedMask(p.Features), p.Features))).ToList(),
             p.Features.Where(f => !f.IsRetired).OrderBy(f => f.Bit).Select(f => new FeatureDto(f.Key, f.Name, f.Description)).ToList())).ToList());
     }
 

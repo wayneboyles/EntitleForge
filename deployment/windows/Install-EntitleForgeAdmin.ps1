@@ -9,6 +9,8 @@ Run it from an elevated PowerShell. Running it again with newer files updates th
 The service runs as its own account, NT SERVICE\EntitleForgeAdmin. Windows manages that account; it has no password and
 isn't an administrator. Only that account, SYSTEM and Administrators can open the app, its settings and its data.
 
+A first install refuses folders that belong to anyone else, because their owner could keep access to them.
+
 .PARAMETER SourcePath
 The published app: the output folder of "dotnet publish".
 
@@ -41,6 +43,11 @@ $account = "NT SERVICE\$serviceName"
 $exeName = 'EntitleForge.Admin.exe'
 $settingsName = 'appsettings.Production.json'
 $eventSource = 'EntitleForge.Admin'
+
+# The same whatever language Windows is in.
+$systemSid = 'S-1-5-18'
+$administratorsSid = 'S-1-5-32-544'
+$trustedInstallerSid = 'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464'
 
 function Invoke-Native {
     param([string] $Command, [string[]] $Arguments, [int] $MaxExitCode = 0)
@@ -103,6 +110,67 @@ function Assert-NewDataFolder {
     }
 }
 
+function Get-ServiceSid {
+    param([string] $Name)
+
+    # Windows derives the account's SID from the service name, so this works before the service exists.
+    $output = & sc.exe showsid $Name
+    if ("$output" -notmatch 'S-1-5-80(-\d+){5}') {
+        throw "Could not find the account of service '$Name': $output"
+    }
+    return $Matches[0]
+}
+
+function Assert-TrustedItem {
+    param([IO.FileSystemInfo] $Item, [string[]] $TrustedSids)
+
+    # A link could lead the installer, or the app, to a folder that somebody else controls.
+    if ($Item.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+        throw "'$($Item.FullName)' is a link to another place. Use a folder that isn't, and has no links above it."
+    }
+    $owner = (Get-Acl -LiteralPath $Item.FullName).GetOwner([Security.Principal.SecurityIdentifier])
+    if ($TrustedSids -notcontains $owner.Value) {
+        $name = try { $owner.Translate([Security.Principal.NTAccount]).Value } catch { $owner.Value }
+        throw ("'$($Item.FullName)' belongs to $name, who could keep access to it after the install. " +
+            'Move it away and run this again, or choose another folder. See deployment/README.md.')
+    }
+}
+
+function Assert-TrustedFolder {
+    param([string] $Path, [string[]] $TrustedSids)
+
+    # The owner of any folder above could swap this one for another. The root of the drive can't be swapped.
+    $folder = [IO.DirectoryInfo] $Path
+    while ($folder.Parent) {
+        if ($folder.Exists) {
+            Assert-TrustedItem -Item $folder -TrustedSids $TrustedSids
+        }
+        $folder = $folder.Parent
+    }
+
+    # Any user can add files to a new folder in ProgramData, such as a database with an account of their own.
+    if (Test-Path -LiteralPath $Path) {
+        Get-ChildItem -LiteralPath $Path -Recurse -Force | ForEach-Object {
+            Assert-TrustedItem -Item $_ -TrustedSids $TrustedSids
+        }
+    }
+}
+
+function New-FolderSecurity {
+    param([string] $ServiceSid, [Security.AccessControl.FileSystemRights] $ServiceRights)
+
+    $security = New-Object Security.AccessControl.DirectorySecurity
+    $security.SetAccessRuleProtection($true, $false)
+    $security.SetOwner([Security.Principal.SecurityIdentifier] $administratorsSid)
+    $rights = [ordered]@{ $systemSid = 'FullControl'; $administratorsSid = 'FullControl'; $ServiceSid = $ServiceRights }
+    foreach ($sid in $rights.Keys) {
+        $security.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule(
+            [Security.Principal.SecurityIdentifier] $sid, [Security.AccessControl.FileSystemRights] $rights[$sid],
+            'ContainerInherit, ObjectInherit', 'None', 'Allow')))
+    }
+    return $security
+}
+
 function New-Settings {
     param([string] $Path, [string] $Data)
 
@@ -158,6 +226,13 @@ Assert-SafePaths -Source $SourcePath -Install $InstallPath -Data $DataPath
 Assert-NewDataFolder -Data $DataPath
 
 $service = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
+$serviceSid = Get-ServiceSid $serviceName
+$trustedSids = $systemSid, $administratorsSid, $trustedInstallerSid, $serviceSid
+$isFirstInstall = -not $service
+if ($isFirstInstall) {
+    Assert-TrustedFolder -Path $InstallPath -TrustedSids $trustedSids
+    Assert-TrustedFolder -Path $DataPath -TrustedSids $trustedSids
+}
 if ($service -and $service.Status -ne 'Stopped') {
     Write-Host 'Stopping the service...'
     Stop-Service -Name $serviceName
@@ -170,6 +245,24 @@ Invoke-Native robocopy.exe @(
     $SourcePath, $InstallPath, '/MIR', '/XF', $settingsName, '/R:5', '/W:2', '/NFL', '/NDL', '/NJH', '/NJS', '/NP'
 ) -MaxExitCode 7
 
+if (-not (Test-Path -LiteralPath $settingsPath)) {
+    New-Settings -Path $settingsPath -Data $DataPath
+}
+New-Item -ItemType Directory -Path $DataPath -Force | Out-Null
+
+Write-Host 'Setting permissions...'
+# These replace every permission the folders had and make Administrators the owner, whoever created them.
+Set-Acl -LiteralPath $DataPath -AclObject (New-FolderSecurity -ServiceSid $serviceSid -ServiceRights Modify)
+# Folders outside Program Files often let any user change files, and so replace the app.
+Set-Acl -LiteralPath $InstallPath -AclObject (New-FolderSecurity -ServiceSid $serviceSid -ServiceRights ReadAndExecute)
+
+if ($isFirstInstall) {
+    # Again, now that nobody else can add anything: a file may have been slipped in since the first check.
+    Assert-TrustedFolder -Path $InstallPath -TrustedSids $trustedSids
+    Assert-TrustedFolder -Path $DataPath -TrustedSids $trustedSids
+}
+
+# Only now, so running this again after the check above failed is still a first install, and checks again.
 if (-not $service) {
     Write-Host 'Creating the service...'
     New-Service -Name $serviceName -DisplayName 'EntitleForge Admin' -StartupType Automatic `
@@ -178,22 +271,7 @@ if (-not $service) {
 }
 # Every time, so a first install that stopped halfway never leaves the service running as SYSTEM.
 Invoke-Native sc.exe @('config', $serviceName, 'obj=', $account)
-
-if (-not (Test-Path -LiteralPath $settingsPath)) {
-    New-Settings -Path $settingsPath -Data $DataPath
-}
-New-Item -ItemType Directory -Path $DataPath -Force | Out-Null
-
-Write-Host 'Setting permissions...'
-# S-1-5-18 is SYSTEM and S-1-5-32-544 is Administrators, whatever language Windows is in.
-Invoke-Native icacls.exe @(
-    $DataPath, '/inheritance:r', '/grant:r', '*S-1-5-18:(OI)(CI)F', '*S-1-5-32-544:(OI)(CI)F', "${account}:(OI)(CI)M"
-)
-# Folders outside Program Files often let any user change files, and so replace the app.
-Invoke-Native icacls.exe @(
-    $InstallPath, '/inheritance:r', '/grant:r', '*S-1-5-18:(OI)(CI)F', '*S-1-5-32-544:(OI)(CI)F', "${account}:(OI)(CI)RX"
-)
-# The settings file may hold the SMTP password.
+# The settings file may hold the SMTP password. It already has the folder's permissions; icacls only knows the account by now.
 Invoke-Native icacls.exe @(
     $settingsPath, '/inheritance:r', '/grant:r', '*S-1-5-18:F', '*S-1-5-32-544:F', "${account}:R"
 )

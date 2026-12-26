@@ -12,7 +12,7 @@
 | `InvalidSignature` | The key was changed or forged | Get the original key from the vendor |
 | `Expired` | The expiry date has passed | Renew, and enter the new key |
 | `WrongMachine` | The key is for another machine | Get a key for this machine's ID |
-| `ClockTampered` | The clock is earlier than a time the app has already seen | Correct the date and time |
+| `ClockTampered` | The clock is earlier than a time the app has already seen | Correct the date and time. If the clock was ahead by mistake before and is right now, enter a newly issued key; with online checks, a successful check is enough |
 | `Revoked` | The server says the license was revoked, or doesn't know it | Contact the vendor |
 | `Replaced` | The license was moved to another machine | Enter the new key |
 | `CheckOverdue` | The server was out of reach for longer than the grace period, or the clock was ahead during the last check | Restore the connection, then check again |

@@ -26,6 +26,10 @@ EntitleForge Admin runs as a Windows Service or under systemd on Linux. It is th
 
    If Windows blocks the script, run `Unblock-File .\Install-EntitleForgeAdmin.ps1` first.
 
+   If it stops because a folder belongs to someone else, look at what is in that folder and who made it. Any user can create
+   folders in `C:\ProgramData`, and would keep access to the licenses and signing keys. Move the folder away and run the script again.
+   Only if you made it yourself, take it over for Administrators instead: `icacls <folder> /setowner *S-1-5-32-544 /T`.
+
 4. **In a browser**, open <http://localhost:7080/Account/Setup> and create the first Administrator. It asks
    for the setup code in `C:\ProgramData\EntitleForge\Admin\entitleforge-setup.txt`. Open that file as an administrator, for example
    with `Get-Content` in the same PowerShell window. The file is deleted once the account exists.
