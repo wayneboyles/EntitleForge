@@ -70,3 +70,17 @@ Shipped apps and issued keys depend on these:
 - `<Icon Name="..."/>` throws for icons not listed in `Components/Shared/TablerIcons.cs`; add the SVG path there first.
 - Admin must run as a Windows Service, under systemd and from a console. Resolve configured paths with `PathUtils.Resolve`, never against the current folder (a Windows Service starts in System32). `deployment/` has the Windows installer and server guide. Its service name `EntitleForgeAdmin` is permanent: the service account, and so the DPAPI-encrypted key ring, depends on it.
 - Without `Email:Smtp:Host`, portal emails (including sign-in codes) are written to `mail-outbox/` instead of sent.
+
+## Agent skills
+
+### Issue tracker
+
+Issues and specs are tracked in GitHub Issues on `wayneboyles/EntitleForge` (public), using the `gh` CLI. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five default labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
