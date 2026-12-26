@@ -1,0 +1,365 @@
+# Releases EntitleForge, the server app: the Windows installer, the Linux packages and the Docker image. Only runs when started
+# by hand. The NuGet packages have their own workflow, publish-nuget.yml.
+#
+# To release:
+#   1. Set the version in src/common.props and merge it to main.
+#   2. Run this without "publish". It builds everything and tests it on clean machines.
+#   3. Run it again with "publish".
+#   4. Only after the first release: GitHub makes a new image private. Open the entitleforge package on GitHub, Package
+#      settings, Change visibility, Public. Until then, nobody else can download the image.
+#
+# What is published is what was tested: every file is built once and passed on from job to job.
+#
+# Actions are pinned to a commit, because a tag can be moved to different code.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to release, such as 1.2.3. Must match src/common.props.
+        required: true
+        type: string
+      publish:
+        description: Publish to GitHub Releases and ghcr.io. Leave off for a dry run.
+        required: true
+        default: false
+        type: boolean
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/wayneboyles/entitleforge
+  # Lower than any release. The tests update from it.
+  OLD_VERSION: 0.0.1
+
+jobs:
+  check:
+    name: Check the version
+    # Only the repository owner, and only from main.
+    if: github.triggering_actor == github.repository_owner && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Check the version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          # Windows Installer can't tell 1.2.3-beta.1 from 1.2.3.
+          if ! [[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Use three numbers, such as 1.2.3."
+            exit 1
+          fi
+          tags=$(gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v$VERSION" --jq '.[].ref')
+          if grep -qxF "refs/tags/v$VERSION" <<<"$tags"; then
+            echo "::error::v$VERSION already exists. Installed copies may have it, so release a new version instead."
+            exit 1
+          fi
+
+  build-windows:
+    name: Build for Windows
+    needs: check
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 11.0.x
+
+      # On Windows too, because some tests only run there.
+      - name: Test
+        run: dotnet test EntitleForge.slnx --configuration Release
+
+      - name: Build the installer
+        shell: pwsh
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          ./scripts/publish-admin.ps1 -Runtime win-x64 -ExpectedVersion $env:VERSION
+          ./scripts/pack-msi.ps1 -ExpectedVersion $env:VERSION
+          ./scripts/pack-msi.ps1 -Version $env:OLD_VERSION
+
+      - name: Keep the installer
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-windows
+          path: artifacts/windows/entitleforge-windows-x64.msi
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Keep the old installer for the test
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: old-windows
+          path: artifacts/windows-${{ env.OLD_VERSION }}/entitleforge-windows-x64.msi
+          if-no-files-found: error
+          retention-days: 1
+
+  build-linux:
+    name: Build for Linux and Docker
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 11.0.x
+
+      - name: Test
+        run: dotnet test EntitleForge.slnx --configuration Release
+
+      - name: Build the packages
+        shell: pwsh
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          ./scripts/publish-admin.ps1 -Runtime linux-x64, linux-arm64 -ExpectedVersion $env:VERSION
+          ./scripts/pack-linux.ps1 -ExpectedVersion $env:VERSION
+          ./scripts/pack-linux.ps1 -Version $env:OLD_VERSION
+
+      # Both images get the same tags, so each is saved before the next one is built.
+      - name: Build the Docker images
+        shell: pwsh
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($arch in 'x64', 'arm64') {
+              ./scripts/pack-docker.ps1 -Architecture $arch -ExpectedVersion $env:VERSION
+              docker save --output "artifacts/docker-$arch.tar" "${env:IMAGE}:$env:VERSION"
+              if ($LASTEXITCODE -ne 0) { throw 'Saving the image failed.' }
+          }
+
+      - name: Keep the packages
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-linux
+          path: artifacts/linux/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Keep the old packages for the test
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: old-linux
+          path: artifacts/linux-${{ env.OLD_VERSION }}/
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Keep the Docker images
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: docker
+          path: artifacts/docker-*.tar
+          if-no-files-found: error
+          retention-days: 14
+
+  test-windows:
+    name: Test on ${{ matrix.os }}
+    needs: build-windows
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Get the installer
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-windows
+          path: new
+
+      - name: Get the old installer
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: old-windows
+          path: old
+
+      # In Windows PowerShell, which every Windows has.
+      - name: Install, update, remove and reinstall
+        shell: powershell
+        run: ./scripts/test-msi.ps1 -OldMsi old/entitleforge-windows-x64.msi -NewMsi new/entitleforge-windows-x64.msi -LogFolder logs
+
+      - name: Keep the logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: logs-${{ matrix.os }}
+          path: logs/*.log
+          retention-days: 7
+
+  test-linux:
+    name: Test on ${{ matrix.image }} (${{ matrix.runner == 'ubuntu-latest' && 'x64' || 'ARM64' }})
+    needs: build-linux
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+        # The oldest and newest of each family in deployment/README.md. AlmaLinux stands in for RHEL.
+        image: ['debian:12', 'debian:13', 'ubuntu:22.04', 'ubuntu:26.04', 'almalinux:9', 'almalinux:10', 'fedora:latest']
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Get the packages
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-linux
+          path: new
+
+      - name: Get the old packages
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: old-linux
+          path: old
+
+      - name: Install, update, remove and reinstall
+        env:
+          BASE_IMAGE: ${{ matrix.image }}
+        run: bash scripts/test-linux.sh "$BASE_IMAGE" old new
+
+  test-docker:
+    name: Test the Docker image (${{ matrix.arch }})
+    needs: build-linux
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Get the images
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: docker
+          path: images
+
+      - name: Start it, sign in and replace the container
+        env:
+          VERSION: ${{ inputs.version }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          docker load --input "images/docker-$ARCH.tar"
+          bash scripts/test-docker.sh "$VERSION"
+
+  publish:
+    name: Publish
+    needs: [test-windows, test-linux, test-docker]
+    if: inputs.publish && github.triggering_actor == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: release
+    # This job can change releases and images, so it never checks out or runs code of the repository.
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - name: Get the installer and packages
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: files
+
+      - name: Get the images
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: docker
+          path: images
+
+      - name: List the checksums
+        working-directory: files
+        run: |
+          sha256sum --check SHA256SUMS
+          rm SHA256SUMS
+          sums=$(sha256sum -- *)
+          echo "$sums" | tee SHA256SUMS
+          # Everything install.sh, compose.yaml and the guide point to.
+          for file in install.sh compose.yaml entitleforge-windows-x64.msi entitleforge-linux-{x64,arm64}.{deb,rpm}; do
+            grep -q "  $file\$" SHA256SUMS || { echo "::error::$file is missing."; exit 1; }
+          done
+
+      # First, because compose.yaml in the release needs the image. "latest" only moves once the release is there.
+      - name: Push the image
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<<"$GH_TOKEN"
+          for arch in x64 arm64; do
+            docker load --input "images/docker-$arch.tar"
+            docker tag "$IMAGE:$VERSION" "$IMAGE:$VERSION-$arch"
+            docker push "$IMAGE:$VERSION-$arch"
+          done
+          docker buildx imagetools create --tag "$IMAGE:$VERSION" "$IMAGE:$VERSION-x64" "$IMAGE:$VERSION-arm64"
+
+      # gh uploads to a draft and publishes it at the end, so nobody gets a release with files missing.
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          cat >notes.md <<EOF
+          Installing and updating are the same step. Settings, licenses and signing keys are kept.
+
+          - **Windows:** open \`entitleforge-windows-x64.msi\`. It isn't signed, so Windows warns about an unknown publisher. Compare \`Get-FileHash .\entitleforge-windows-x64.msi\` with \`SHA256SUMS\` first.
+          - **Linux:** \`curl -fsSL https://github.com/$GITHUB_REPOSITORY/releases/latest/download/install.sh | sudo sh\`
+          - **Docker:** use \`compose.yaml\`, or run \`docker compose pull\` and \`docker compose up -d\` to update.
+
+          See the [server guide](https://github.com/$GITHUB_REPOSITORY/blob/v$VERSION/deployment/README.md).
+          EOF
+          gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
+            --title "EntitleForge $VERSION" --notes-file notes.md --generate-notes files/*
+
+      - name: Make the image the latest
+        env:
+          VERSION: ${{ inputs.version }}
+        run: docker buildx imagetools create --tag "$IMAGE:latest" "$IMAGE:$VERSION"

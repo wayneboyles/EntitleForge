@@ -19,6 +19,12 @@ dotnet run --project src/EntitleForge.Admin -- --reset-admin <user>   # create/r
 ./scripts/pack-docker.ps1                         # the Docker image from it, for the local Docker
 ./scripts/pack-msi.ps1                            # the Windows installer from it, in artifacts/windows (Windows only)
 
+<<<<<<< HEAD
+bash scripts/test-linux.sh debian:12 artifacts/linux-0.0.1 artifacts/linux   # install, update, remove in a container; first: pack-linux.ps1 -Version 0.0.1
+bash scripts/test-docker.sh 0.6.0                 # the image from pack-docker.ps1, with compose.yaml
+
+=======
+>>>>>>> 7504cff41e532564bcb0cc563b7c1cdf33923731
 dotnet tool restore                               # dotnet-ef and docfx, from dotnet-tools.json
 dotnet ef migrations add <Name> --project src/EntitleForge.Admin --output-dir Data/Migrations
 dotnet ef migrations has-pending-model-changes --project src/EntitleForge.Admin
@@ -77,6 +83,10 @@ Shipped apps and issued keys depend on these:
 - Users see the product as "EntitleForge", never "EntitleForge Admin". Use `EntitleForge.Admin` only for the project itself.
 - The Linux packages and the Docker image share `/opt/entitleforge`, `/etc/entitleforge`, `/var/lib/entitleforge` and the `entitleforge` command, all from `deployment/linux`. Removing a package never deletes the data folder.
 - `scripts/test-msi.ps1` tests the Windows installer by installing it for real, so only run it in Windows Sandbox or on a spare machine. Run it after any change to `deployment/windows/msi`: it proves that the signing keys survive an update. The MSI's `UpgradeCode` is permanent. The data folder is made by the app (`WindowsDataFolder`), not by the MSI, so removal can't delete it.
+<<<<<<< HEAD
+- `.github/workflows/release.yml` releases the server app, and `publish-nuget.yml` the NuGet packages. Both are started by hand, from `main` only; the steps are at the top of each file. The release tests the Windows, Linux and Docker builds on clean machines and publishes those same files. `install.sh`, `compose.yaml` and the server guide download them by name, so don't rename them.
+=======
+>>>>>>> 7504cff41e532564bcb0cc563b7c1cdf33923731
 - `Admin:SettingsFile` names a settings file outside the app's folder (`ExternalSettings`). Installers set it; the app never guesses a location.
 - Without `Email:Smtp:Host`, portal emails (including sign-in codes) are written to `mail-outbox/` instead of sent.
 
