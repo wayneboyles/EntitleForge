@@ -74,15 +74,16 @@ Open <http://localhost:7080/Account/Setup> and create the first Administrator. T
 
 ### 3. Connect your app
 
-Add `ProductLicense.cs` to your app, and reference the library from its `.csproj`, with the path to your copy of this repository:
+In your app's project folder, install the NuGet package for your type of app:
 
-```xml
-<ItemGroup>
-  <ProjectReference Include="..\EntitleForge\src\EntitleForge.AspNetCore\EntitleForge.AspNetCore.csproj" />
-</ItemGroup>
-```
+| Your app | Command |
+| --- | --- |
+| ASP.NET Core or Blazor | `dotnet add package EntitleForge.AspNetCore` |
+| Any other .NET app, such as a worker service | `dotnet add package EntitleForge` |
 
-Then register it in `Program.cs`:
+`EntitleForge.AspNetCore` includes `EntitleForge`, so you only need one of them.
+
+Then add `ProductLicense.cs` to the project and register it in `Program.cs`:
 
 ```csharp
 using AcmeOps.Licensing; // the namespace in your ProductLicense.cs
