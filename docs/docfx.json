@@ -18,7 +18,7 @@
     "content": [
       {
         "files": [ "**/*.{md,yml}" ],
-        "exclude": [ "_site/**", "template/**", "README.md" ]
+        "exclude": [ "_site/**", "template/**", "README.md", "adr/**", "agents/**" ]
       }
     ],
     "resource": [
