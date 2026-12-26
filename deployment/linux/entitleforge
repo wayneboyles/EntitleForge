@@ -1,0 +1,58 @@
+#!/bin/sh
+# The entitleforge command, in the Linux packages and in the Docker image.
+set -eu
+
+app=/opt/entitleforge
+data=/var/lib/entitleforge
+
+usage() {
+    cat <<'TEXT'
+Usage: entitleforge <command>
+
+  setup-code            Show the code that first-run setup asks for
+  reset-admin <user>    Create or reset an Administrator (asks for a new password)
+
+On a server, run it with sudo.
+TEXT
+}
+
+fail() {
+    echo "entitleforge: $1" >&2
+    exit 1
+}
+
+require_access() {
+    [ -r "$data" ] && [ -x "$data" ] || fail "can't open $data. Run this with sudo."
+}
+
+case "${1:-}" in
+    setup-code)
+        require_access
+        if [ ! -e "$data/entitleforge-setup.txt" ]; then
+            [ -e "$data/licenses.db" ] || fail "there is no setup code yet. Is EntitleForge running?"
+            fail "there is no setup code: an account already exists. Use 'entitleforge reset-admin <user>' if you can't sign in."
+        fi
+        cat "$data/entitleforge-setup.txt"
+        ;;
+    reset-admin)
+        [ -n "${2:-}" ] || fail "give the user name: entitleforge reset-admin <user>"
+        require_access
+        # From here the app finds its own settings, not those of another app in the current folder.
+        cd "$app"
+        owner=$(stat -c %U "$data")
+        if [ "$(id -un)" = "$owner" ]; then
+            exec ./EntitleForge.Admin "--reset-admin=$2"
+        fi
+        # As the service's account: files that root made in the data folder would lock the service out. Without the caller's
+        # environment, which could point the app at other settings.
+        exec runuser -u "$owner" -- env -i "PATH=/usr/bin:/bin" "HOME=$data" "TERM=${TERM:-dumb}" "LANG=${LANG:-C.UTF-8}" \
+            ./EntitleForge.Admin "--reset-admin=$2"
+        ;;
+    -h | --help | help)
+        usage
+        ;;
+    *)
+        usage >&2
+        exit 2
+        ;;
+esac

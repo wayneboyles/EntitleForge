@@ -15,6 +15,8 @@ dotnet run --project src/EntitleForge.Admin       # http://localhost:7080
 dotnet run --project src/EntitleForge.Admin -- --reset-admin <user>   # create/reset an Administrator, then exit (prompts for a password)
 
 ./scripts/publish-admin.ps1                       # the app for win-x64, linux-x64 and linux-arm64, in artifacts/admin
+./scripts/pack-linux.ps1                          # .deb and .rpm from it, in artifacts/linux (needs Docker)
+./scripts/pack-docker.ps1                         # the Docker image from it, for the local Docker
 
 dotnet tool restore                               # dotnet-ef and docfx, from dotnet-tools.json
 dotnet ef migrations add <Name> --project src/EntitleForge.Admin --output-dir Data/Migrations
@@ -72,6 +74,7 @@ Shipped apps and issued keys depend on these:
 - `<Icon Name="..."/>` throws for icons not listed in `Components/Shared/TablerIcons.cs`; add the SVG path there first.
 - Admin must run as a Windows Service, under systemd and from a console. Resolve configured paths with `PathUtils.Resolve`, never against the current folder (a Windows Service starts in System32). `deployment/` has the Windows installer and server guide. Its service name `EntitleForge` is permanent once released: the service account, and so the DPAPI-encrypted key ring, depends on it.
 - Users see the product as "EntitleForge", never "EntitleForge Admin". Use `EntitleForge.Admin` only for the project itself.
+- The Linux packages and the Docker image share `/opt/entitleforge`, `/etc/entitleforge`, `/var/lib/entitleforge` and the `entitleforge` command, all from `deployment/linux`. Removing a package never deletes the data folder.
 - `Admin:SettingsFile` names a settings file outside the app's folder (`ExternalSettings`). Installers set it; the app never guesses a location.
 - Without `Email:Smtp:Host`, portal emails (including sign-in codes) are written to `mail-outbox/` instead of sent.
 

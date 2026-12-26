@@ -1,0 +1,4 @@
+# These run on Linux, which can't read scripts with Windows line endings.
+*.sh                    text eol=lf
+deployment/linux/**     text eol=lf
+deployment/docker/**    text eol=lf

@@ -197,7 +197,7 @@ All names and keys shown are demo data.
 
 ## Run it on a server
 
-The Admin app runs as a Windows Service or under systemd on Linux. The [server guide](deployment/README.md) covers the Windows installer, HTTPS, backups and moving to another server.
+EntitleForge runs as a Windows Service, from a `.deb` or `.rpm` package on Linux, or in Docker. The [server guide](deployment/README.md) covers installing, HTTPS, backups and moving to another server.
 
 > [!WARNING]
 > Behind a reverse proxy, set `Api:KnownProxies` first. Without it, the app can't reliably tell visitors from local requests. See [Make it reachable from other machines](deployment/README.md#make-it-reachable-from-other-machines).

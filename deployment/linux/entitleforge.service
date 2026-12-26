@@ -1,0 +1,44 @@
+[Unit]
+Description=EntitleForge licensing server
+Documentation=https://github.com/wayneboyles/EntitleForge/blob/main/deployment/README.md
+After=network.target
+
+[Service]
+# The app reports that it is ready once the database is up to date and it accepts connections.
+Type=notify
+User=entitleforge
+Group=entitleforge
+WorkingDirectory=/opt/entitleforge
+ExecStart=/opt/entitleforge/EntitleForge.Admin
+Restart=on-failure
+RestartSec=5
+# An update may have to convert a large database first.
+TimeoutStartSec=300
+
+# The key ring in here isn't encrypted, so nobody else may open it.
+StateDirectory=entitleforge
+StateDirectoryMode=0700
+UMask=0077
+
+# The app only needs its data folder and the network. MemoryDenyWriteExecute can't be used: .NET compiles code as it runs.
+CapabilityBoundingSet=
+LockPersonality=yes
+NoNewPrivileges=yes
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHome=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectSystem=strict
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target
