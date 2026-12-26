@@ -2,7 +2,7 @@ namespace EntitleForge.Admin.Identity;
 
 /// <summary>
 /// <c>EntitleForge.Admin --reset-admin &lt;user&gt;</c>: for when every Administrator is locked out or the password is lost.
-/// Run it on the admin machine with access to the data folder: on Linux as the account that runs EntitleForge Admin, on
+/// Run it on the admin machine with access to the data folder: on Linux as the account that runs EntitleForge, on
 /// Windows from an elevated prompt. It doesn't use the key ring, so on Windows it needn't be the service's account.
 /// </summary>
 internal static class ConsoleRecovery

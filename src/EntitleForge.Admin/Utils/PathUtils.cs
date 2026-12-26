@@ -42,7 +42,7 @@ internal static class PathUtils
     {
         var dataDir = configuration["Admin:DataPath"] is { Length: > 0 } configured
             ? Resolve(configured, contentRoot)
-            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "EntitleForgeAdmin");
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "EntitleForge");
 
         Directory.CreateDirectory(dataDir);
 

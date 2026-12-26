@@ -28,7 +28,8 @@ public sealed class ApiOptions
     public int RateLimitPerMinute { get; set; } = 120;
 
     /// <summary>
-    /// Reverse proxies whose X-Forwarded-For / X-Forwarded-Proto headers are trusted (IP addresses).
+    /// Reverse proxies whose X-Forwarded-For / X-Forwarded-Proto headers are trusted: IP addresses, or ranges such as
+    /// 172.18.0.0/16. Anything in a range can claim any visitor address, so only use a range that visitors can't connect from.
     /// </summary>
     public string[] KnownProxies { get; set; } = [];
 }

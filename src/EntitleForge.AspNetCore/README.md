@@ -4,7 +4,7 @@ Lock ASP.NET Core endpoints, Blazor pages and parts of a page by licensed featur
 
 ## Before you start
 
-You need the self-hosted [EntitleForge Admin app](https://github.com/wayneboyles/EntitleForge#quick-start) to define your product and issue keys. Create a product there, then download `ProductLicense.cs` from its **App integration** tab and add it to your app.
+You need the self-hosted [EntitleForge app](https://github.com/wayneboyles/EntitleForge#quick-start) to define your product and issue keys. Create a product there, then download `ProductLicense.cs` from its **App integration** tab and add it to your app.
 
 ## Use it
 

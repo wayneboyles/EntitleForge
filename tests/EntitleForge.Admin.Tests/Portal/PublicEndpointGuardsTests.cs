@@ -60,6 +60,35 @@ public class PublicEndpointGuardsTests
     }
 
     /// <summary>
+    /// A proxy can be trusted by its range, as Docker may give it another address each time.
+    /// </summary>
+    [Theory]
+    [InlineData("127.0.0.0/8", HttpStatusCode.OK)]
+    [InlineData("127.0.0.1/8", HttpStatusCode.OK)]
+    [InlineData("172.18.0.0/16", HttpStatusCode.BadRequest)]
+    public async Task A_proxy_is_known_by_its_range(string range, HttpStatusCode expected)
+    {
+        await using var app = await StartAsync(range);
+
+        Assert.Equal(expected, (await GetAsync(app, "/portal", "203.0.113.9", "https")).StatusCode);
+    }
+
+    /// <summary>
+    /// A mistake in the setting stops the app with a message that names it. So does a range that trusts everyone.
+    /// </summary>
+    [Theory]
+    [InlineData("proxy.example.com")]
+    [InlineData("172.18.0.0/33")]
+    [InlineData("0.0.0.0/0")]
+    [InlineData("::/0")]
+    public async Task A_bad_proxy_setting_is_refused(string value)
+    {
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => StartAsync(value));
+
+        Assert.Contains(value, error.Message);
+    }
+
+    /// <summary>
     /// A visitor can't pose as local by sending the header too: the proxy adds the real address after it.
     /// </summary>
     [Fact]

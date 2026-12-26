@@ -1,12 +1,12 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-Installs EntitleForge Admin as a Windows Service, or updates it.
+Installs EntitleForge as a Windows Service, or updates it.
 
 .DESCRIPTION
 Run it from an elevated PowerShell. Running it again with newer files updates the app and keeps its settings and data.
 
-The service runs as its own account, NT SERVICE\EntitleForgeAdmin. Windows manages that account; it has no password and
+The service runs as its own account, NT SERVICE\EntitleForge. Windows manages that account; it has no password and
 isn't an administrator. Only that account, SYSTEM and Administrators can open the app, its settings and its data.
 
 A first install refuses folders that belong to anyone else, because their owner could keep access to them.
@@ -22,27 +22,27 @@ Where the database, key ring and unsent mail go. Only used by the first install;
 appsettings.Production.json.
 
 .EXAMPLE
-.\Install-EntitleForgeAdmin.ps1 -SourcePath C:\Temp\EntitleForgeAdmin
+.\Install-EntitleForge.ps1 -SourcePath C:\Temp\EntitleForge
 #>
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)]
     [string] $SourcePath,
 
-    [string] $InstallPath = (Join-Path $env:ProgramFiles 'EntitleForge\Admin'),
+    [string] $InstallPath = (Join-Path $env:ProgramFiles 'EntitleForge'),
 
-    [string] $DataPath = (Join-Path $env:ProgramData 'EntitleForge\Admin')
+    [string] $DataPath = (Join-Path $env:ProgramData 'EntitleForge')
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 # The service's account and its encryption keys belong to this name. Renaming the service makes the signing keys unreadable.
-$serviceName = 'EntitleForgeAdmin'
+$serviceName = 'EntitleForge'
 $account = "NT SERVICE\$serviceName"
 $exeName = 'EntitleForge.Admin.exe'
 $settingsName = 'appsettings.Production.json'
-$eventSource = 'EntitleForge.Admin'
+$eventSource = 'EntitleForge'
 
 # The same whatever language Windows is in.
 $systemSid = 'S-1-5-18'
@@ -95,7 +95,7 @@ function Assert-SafePaths {
     if ((Test-Path -LiteralPath $Install) -and
         (Get-ChildItem -LiteralPath $Install -Force | Select-Object -First 1) -and
         -not (Test-Path -LiteralPath (Join-Path $Install $exeName))) {
-        throw "'$Install' has files in it but isn't an EntitleForge Admin folder. Choose another InstallPath."
+        throw "'$Install' has files in it but isn't an EntitleForge folder. Choose another InstallPath."
     }
 }
 
@@ -265,7 +265,7 @@ if ($isFirstInstall) {
 # Only now, so running this again after the check above failed is still a first install, and checks again.
 if (-not $service) {
     Write-Host 'Creating the service...'
-    New-Service -Name $serviceName -DisplayName 'EntitleForge Admin' -StartupType Automatic `
+    New-Service -Name $serviceName -DisplayName 'EntitleForge' -StartupType Automatic `
         -Description 'Issues and manages EntitleForge licenses.' -BinaryPathName "`"$exePath`"" | Out-Null
     Invoke-Native sc.exe @('failure', $serviceName, 'reset=', '86400', 'actions=', 'restart/5000/restart/5000/restart/60000')
 }
@@ -284,10 +284,10 @@ Write-Host 'Starting the service...'
 Start-Service -Name $serviceName
 
 Write-Host ''
-Write-Host "EntitleForge Admin is running as $account." -ForegroundColor Green
+Write-Host "EntitleForge is running as $account." -ForegroundColor Green
 Write-Host "  App:      $InstallPath"
 Write-Host "  Data:     $DataPath"
 Write-Host "  Settings: $settingsPath"
-Write-Host '  Log:      Event Viewer, Windows Logs, Application, source EntitleForge.Admin'
+Write-Host '  Log:      Event Viewer, Windows Logs, Application, source EntitleForge'
 Write-Host 'On a new install, open http://localhost:7080/Account/Setup to create the first Administrator.'
 Write-Host "It asks for the setup code in $(Join-Path $DataPath 'entitleforge-setup.txt'). Open that file as an administrator."

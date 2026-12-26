@@ -10,6 +10,8 @@ using EntitleForge.Admin.Utils;
 
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Hosting.WindowsServices;
+using Microsoft.Extensions.Logging.EventLog;
 
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions
 {
@@ -17,13 +19,27 @@ var builder = WebApplication.CreateBuilder(new WebApplicationOptions
     ContentRootPath = PathUtils.GetContentRoot()
 });
 
+// Settings an installer keeps outside the app's folder. Must run before anything reads the settings.
+ExternalSettings.Add(builder.Configuration, builder.Environment.ContentRootPath);
+
 // Use systemd (Type=notify): reports "ready" once the database is migrated
 // and Kestrel is listening.  A no-op elsewhere.
 builder.Host.UseSystemd();
 
 // Windows Service: answers the service manager's start and stop requests, and also logs to the
 // Application event log.  A no-op elsewhere.
-builder.Services.AddWindowsService(o => o.ServiceName = "EntitleForgeAdmin");
+builder.Services.AddWindowsService(o => o.ServiceName = "EntitleForge");
+if (WindowsServiceHelpers.IsWindowsService())
+{
+    // The installer registers this source. Without it the entries would be named after the project.
+    builder.Services.Configure<EventLogSettings>(o =>
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            o.SourceName = "EntitleForge";
+        }
+    });
+}
 
 // All admin state (database and Data Protection key ring) lives in one folder. Back it up.
 var dataDir = PathUtils.GetDataPath(builder.Configuration, builder.Environment.ContentRootPath);
@@ -146,7 +162,7 @@ app.MapPortalEndpoints();
 
 app.MapOpenApi().RequireAuthorization(Policies.ManageApiKeys);
 
-app.Logger.LogInformation("EntitleForge Admin data folder: {Path}", dataDir);
+app.Logger.LogInformation("EntitleForge data folder: {Path}", dataDir);
 
 var portalOptions = app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<PortalOptions>>().Value;
 if (portalOptions.Enabled && string.IsNullOrWhiteSpace(portalOptions.PublicUrl))

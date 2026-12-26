@@ -37,7 +37,7 @@ Keys are checked on the machine itself, so your app keeps working without an int
 
 ```mermaid
 flowchart LR
-    A[EntitleForge Admin<br/>private key] -- license key --> C[Customer]
+    A[EntitleForge<br/>private key] -- license key --> C[Customer]
     A -- ProductLicense.cs<br/>public key --> D[Your app]
     C -- enters the key --> D
     D -. online check, optional .-> A
