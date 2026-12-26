@@ -129,15 +129,26 @@ Add this to the [settings file](#running-entitleforge-on-a-server), then restart
 }
 ```
 
+<<<<<<< HEAD
 > **Don't skip `Api:KnownProxies`.** Through a proxy on the same machine, every visitor appears to come from this machine. If the
 > proxy sends the headers below but isn't listed here, the portal and the API refuse its visitors. If it doesn't send them, the app
 > can't tell those visitors from local ones, and HTTPS isn't enforced.
+=======
+`Api:KnownProxies` also takes a range, such as `172.18.0.0/16`, for a proxy whose address changes. Everything in the range is
+trusted to say who the visitor is, so never use a range that visitors can connect from.
+
+With Docker and a proxy on the same computer, the proxy's requests come from Docker's own network. Uncomment the two lines for it
+in `compose.yaml`, and keep `127.0.0.1` in `ports`.
+
+The proxy must send `X-Forwarded-For` and `X-Forwarded-Proto`, and allow WebSockets. nginx sends neither unless you configure it to.
+>>>>>>> 7504cff41e532564bcb0cc563b7c1cdf33923731
 
 - `Api:KnownProxies` also takes a range, such as `172.18.0.0/16`, for a proxy whose address changes. Everything in the range is
   trusted to say who the visitor is, so never use a range that visitors can connect from.
 - `Api:PublicUrl` is where installed apps do their online license checks. It goes into the `ProductLicense.cs` that you generate.
 - `Portal:PublicUrl` is the address customers use. Sign-in emails link to it; without it they contain only the code.
 
+<<<<<<< HEAD
 ### 2. Set up the proxy
 
 **Caddy** gets the certificate, renews it and sends the headers by itself. This is the whole `Caddyfile`, which is
@@ -148,6 +159,14 @@ licensing.example.com {
 	reverse_proxy 127.0.0.1:7080
 }
 ```
+=======
+## Reset an Administrator
+
+On Linux, run `sudo entitleforge reset-admin <user>`. With Docker, run
+`docker compose exec entitleforge entitleforge reset-admin <user>`.
+
+On Windows, in a prompt opened with *Run as administrator*, run `entitleforge reset-admin <user>`.
+>>>>>>> 7504cff41e532564bcb0cc563b7c1cdf33923731
 
 Then run `sudo systemctl reload caddy`. On Windows, keep `caddy.exe` and the `Caddyfile` in a folder that only administrators can
 change, such as `C:\Program Files\Caddy`, and [run Caddy as a service](https://caddyserver.com/docs/running#windows-service).

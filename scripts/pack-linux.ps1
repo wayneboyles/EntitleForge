@@ -12,9 +12,6 @@
 .PARAMETER Architecture
     The processors to build for. All of them by default.
 
-.PARAMETER Version
-    Another version, to test updates with. Its files go to artifacts/linux-<version>, so they can't be released by accident.
-
 .PARAMETER ExpectedVersion
     Stops unless src/common.props has exactly this version.
 
@@ -27,8 +24,6 @@ param(
     [ValidateSet('x64', 'arm64')]
     [string[]] $Architecture = @('x64', 'arm64'),
 
-    [string] $Version,
-
     [string] $ExpectedVersion
 )
 
@@ -39,18 +34,14 @@ $ErrorActionPreference = 'Stop'
 $nfpm = 'goreleaser/nfpm@sha256:e99e1949b642d2062086ad5d26e83259ff063ee5e05d7dfec2d031af6d3e9c61'
 
 $root = Split-Path -Parent $PSScriptRoot
+$output = Join-Path $root 'artifacts/linux'
 
-$released = "$(& dotnet msbuild (Join-Path $root 'src/EntitleForge.Admin/EntitleForge.Admin.csproj') '-getProperty:Version')".Trim()
+$version = "$(& dotnet msbuild (Join-Path $root 'src/EntitleForge.Admin/EntitleForge.Admin.csproj') '-getProperty:Version')".Trim()
 if ($LASTEXITCODE -ne 0) {
     throw 'Could not read the version.'
 }
-if ($ExpectedVersion -and $ExpectedVersion -cne $released) {
-    throw "You asked for $ExpectedVersion, but src/common.props has $released."
-}
-
-$output = Join-Path $root "artifacts/$(if ($Version) { "linux-$Version" } else { 'linux' })"
-if (-not $Version) {
-    $Version = $released
+if ($ExpectedVersion -and $ExpectedVersion -cne $version) {
+    throw "You asked for $ExpectedVersion, but src/common.props has $version."
 }
 
 # Packages of an earlier version must not be released with these.
@@ -82,7 +73,7 @@ foreach ($arch in $Architecture) {
 
     $packageArch = if ($arch -eq 'x64') { 'amd64' } else { 'arm64' }
     & docker run --rm --entrypoint sh `
-        --env "PACKAGE_VERSION=$Version" --env "PACKAGE_ARCH=$packageArch" --env "PACKAGE_FILE=entitleforge-linux-$arch" `
+        --env "PACKAGE_VERSION=$version" --env "PACKAGE_ARCH=$packageArch" --env "PACKAGE_FILE=entitleforge-linux-$arch" `
         --volume "${app}:/app:ro" `
         --volume "$(Join-Path $root 'deployment/linux'):/linux:ro" `
         --volume "$(Join-Path $root 'LICENSE'):/LICENSE:ro" `
@@ -103,4 +94,4 @@ $sums = Get-ChildItem -LiteralPath $output -File | Sort-Object Name | ForEach-Ob
 [IO.File]::WriteAllText((Join-Path $output 'SHA256SUMS'), -join $sums)
 
 Get-ChildItem -LiteralPath $output -File | ForEach-Object { Write-Host "OK  $($_.Name)" }
-Write-Host "Version $Version is in $output. Nothing was published."
+Write-Host "Version $version is in $output. Nothing was published."
