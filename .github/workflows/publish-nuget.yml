@@ -1,0 +1,102 @@
+# Publishes EntitleForge and EntitleForge.AspNetCore to nuget.org. Only runs when started by hand.
+#
+# nuget.org trusts this file by name (Trusted Publishing), so there is no API key to store.
+# If you rename this file or the "nuget" environment, update the policy on nuget.org too.
+#
+# Actions are pinned to a commit, because a tag can be moved to different code.
+name: Publish NuGet
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to release. Must match src/common.props.
+        required: true
+        type: string
+      publish:
+        description: Publish to nuget.org. Leave off for a dry run.
+        required: true
+        default: false
+        type: boolean
+
+permissions: {}
+
+concurrency:
+  group: publish-nuget
+  cancel-in-progress: false
+
+jobs:
+  pack:
+    name: Test and pack
+    # Only the repository owner, and only from main.
+    if: github.triggering_actor == github.repository_owner && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 11.0.x
+
+      - name: Test, pack and check
+        shell: pwsh
+        env:
+          VERSION: ${{ inputs.version }}
+        run: ./scripts/pack.ps1 -ExpectedVersion $env:VERSION
+
+      - name: Keep the packages
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages
+          path: artifacts/packages/
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    name: Publish to nuget.org
+    needs: pack
+    if: inputs.publish && github.triggering_actor == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: nuget
+    # This job can get a nuget.org key, so it never checks out or builds code.
+    permissions:
+      id-token: write
+    steps:
+      - name: Get the packages
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+          path: packages
+
+      - name: Install .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 11.0.x
+
+      - name: Get a one-hour nuget.org key
+        id: login
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        with:
+          user: ${{ vars.NUGET_USER }}
+
+      # The core library goes first, because the other one depends on it. The .snupkg files are pushed with them.
+      # --skip-duplicate lets you re-run this job if only the first package got through.
+      - name: Push
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          for id in EntitleForge EntitleForge.AspNetCore; do
+            dotnet nuget push "packages/$id.$VERSION.nupkg" \
+              --api-key "$NUGET_API_KEY" \
+              --source https://api.nuget.org/v3/index.json \
+              --skip-duplicate
+          done

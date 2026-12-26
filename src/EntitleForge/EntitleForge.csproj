@@ -1,7 +1,8 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
-      <Title>EntitleForge</Title>         
+      <Title>EntitleForge</Title>
+      <Description>Signed license keys for .NET apps: validation, activation and feature checks, offline or with optional online checks.</Description>
     </PropertyGroup>
 
     <ItemGroup>
@@ -19,6 +20,7 @@
         <Pack>True</Pack>
         <PackagePath>/</PackagePath>
       </None>
+      <None Update="README.md" Pack="true" PackagePath="/" />
     </ItemGroup>
 
 </Project>

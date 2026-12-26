@@ -15,20 +15,27 @@
   <!-- Version -->
   <PropertyGroup>
     <Version>0.5.1</Version>
-    <AssemblyVersion>$(Version)</AssemblyVersion>
-    <FileVersion>$(Version)</FileVersion>
+    <!-- Without a prerelease suffix such as "-beta.1", which assembly versions don't allow. -->
+    <AssemblyVersion>$(Version.Split('-')[0])</AssemblyVersion>
+    <FileVersion>$(AssemblyVersion)</FileVersion>
   </PropertyGroup>
   
   <!-- Packaging -->
   <PropertyGroup>
     <PackageProjectUrl>https://github.com/wayneboyles/EntitleForge</PackageProjectUrl>
-    <PackageLicenseUrl>https://raw.githubusercontent.com/wayneboyles/EntitleForge/refs/heads/main/LICENSE</PackageLicenseUrl>
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
     <PackageIcon>icon.png</PackageIcon>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>licensing;license-key;aspnetcore;blazor;feature-gate</PackageTags>
     <RepositoryUrl>https://github.com/wayneboyles/EntitleForge</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <Authors>Wayne Boyles</Authors>
     <Description>ASP.NET Core and Blazor Application Licensing</Description>
     <Copyright>Copyright (C) 2026 Wayne Boyles</Copyright>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
   </PropertyGroup>
 
 </Project>
