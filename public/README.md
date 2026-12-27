@@ -62,7 +62,24 @@ stops when either doesn't exist:
 
 ## Host it
 
-Copy the contents of `dist` to the server. With nginx, for example:
+On your PC, in PowerShell 7.4 or later, from the repository root:
+
+```powershell
+.\scripts\deploy-website.ps1 -Server you@your-server
+```
+
+It builds the site, stops if anything fails, sends it over SSH, and deletes pages that no longer exist. The folder on the server is
+`/var/www/entitleforge`, unless you pass another with `-Path`.
+
+### Set up the server once
+
+Create the folder, owned by the account you sign in with:
+
+```bash
+sudo mkdir -p /var/www/entitleforge && sudo chown $USER: /var/www/entitleforge
+```
+
+Then point the web server at it. With nginx, for example:
 
 ```nginx
 server {
