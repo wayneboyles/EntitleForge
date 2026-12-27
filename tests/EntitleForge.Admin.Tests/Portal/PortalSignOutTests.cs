@@ -2,7 +2,9 @@ using System.Net;
 
 using EntitleForge.Admin.Data;
 using EntitleForge.Admin.Identity;
+using EntitleForge.Admin.Email;
 using EntitleForge.Admin.Portal;
+using EntitleForge.Admin.Tests.Fakes;
 
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
@@ -42,7 +44,8 @@ public sealed class PortalSignOutTests : IAsyncLifetime
         builder.Services.AddSingleton<IDataProtectionProvider, EphemeralDataProtectionProvider>();
         builder.Services.AddDbContextFactory<AdminDbContext>(o => o.UseSqlite(_connection));
         builder.Services.AddAdminIdentity();
-        builder.Services.AddCustomerPortal(builder.Configuration, Path.GetTempPath(), Path.GetTempPath());
+        builder.Services.AddSingleton<IEmailSender, RecordingEmailSender>();
+        builder.Services.AddCustomerPortal(builder.Configuration);
         builder.Services.AddAntiforgery();
         _app = builder.Build();
         await using (var db = await _app.Services.GetRequiredService<IDbContextFactory<AdminDbContext>>().CreateDbContextAsync(Ct))

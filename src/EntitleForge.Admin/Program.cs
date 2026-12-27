@@ -6,6 +6,8 @@ using EntitleForge.Admin.Email;
 using EntitleForge.Admin.Identity;
 using EntitleForge.Admin.Portal;
 using EntitleForge.Admin.Services;
+using EntitleForge.Admin.Settings;
+using EntitleForge.Admin.Status;
 using EntitleForge.Admin.Updates;
 using EntitleForge.Admin.Utils;
 
@@ -50,26 +52,27 @@ if (WindowsServiceHelpers.IsWindowsService())
 }
 
 // All admin state (database and Data Protection key ring) lives in one folder. Back it up.
-var dataDir = PathUtils.GetDataPath(builder.Configuration, builder.Environment.ContentRootPath);
+var paths = AppPaths.Create(builder.Configuration, builder.Environment);
+var dataDir = paths.DataFolder;
 
 // Data protection
 var dataProtection = builder.Services.AddDataProtection()
     .SetApplicationName("EntitleForge.Admin")
-    .PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(dataDir, "dp-keys")));
+    .PersistKeysToFileSystem(new DirectoryInfo(paths.EncryptionKeys));
 
 if (OperatingSystem.IsWindows())
 {
     dataProtection.ProtectKeysWithDpapi();
 }
 
-// Database path
-var dbPath = Path.Combine(dataDir, "licenses.db");
-
 // Database
-builder.Services.AddDbContextFactory<AdminDbContext>(o => o.UseSqlite($"Data Source={dbPath}"));
+builder.Services.AddDbContextFactory<AdminDbContext>(o => o.UseSqlite($"Data Source={paths.Database}"));
 
 // Add services to the container.
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton(paths);
+builder.Services.AddSingleton<SettingsStore>();
+builder.Services.AddSingleton<ServerStatusService>();
 builder.Services.AddSingleton<SigningKeyService>();
 builder.Services.AddSingleton<ProductService>();
 builder.Services.AddSingleton<LicenseIssuer>();
@@ -77,7 +80,8 @@ builder.Services.AddSingleton<DatabaseInitializer>();
 builder.Services.AddAdminIdentity();
 builder.Services.AddSingleton(s => new SetupCode(dataDir, s.GetRequiredService<ILogger<SetupCode>>()));
 builder.Services.AddLicenseApi(builder.Configuration);
-builder.Services.AddCustomerPortal(builder.Configuration, dataDir, builder.Environment.ContentRootPath);
+builder.Services.AddEmail(builder.Configuration, dataDir, builder.Environment.ContentRootPath);
+builder.Services.AddCustomerPortal(builder.Configuration);
 builder.Services.AddUpdateChecker(builder.Configuration);
 builder.Services.AddOpenApi();
 builder.Services.AddHealthChecks();
@@ -179,12 +183,6 @@ if (portalOptions.Enabled && string.IsNullOrWhiteSpace(portalOptions.PublicUrl))
     app.Logger.LogWarning("Portal:PublicUrl is not set: customer portal sign-in emails contain only the code, without a link");
 }
 
-if (string.IsNullOrWhiteSpace(app.Configuration["Email:Smtp:Host"]))
-{
-    app.Logger.LogWarning(
-        "No SMTP server is set (Email:Smtp:Host): customer portal emails are written to {Folder} instead of sent", 
-        app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<EmailOptions>>().Value.PickupDirectory
-    );
-}
+await app.CheckEmailSettingsAsync();
 
 app.Run();

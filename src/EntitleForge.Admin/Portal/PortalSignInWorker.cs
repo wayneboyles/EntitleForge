@@ -25,7 +25,7 @@ public sealed class PortalSignInWorker(PortalSignInQueue queue, PortalSignInServ
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
             {
-                logger.LogError(ex, "Could not send a customer portal sign-in email. Check the Email settings.");
+                logger.LogError(ex, "Could not send a customer portal sign-in email. Check Settings, Email.");
             }
         }
     }

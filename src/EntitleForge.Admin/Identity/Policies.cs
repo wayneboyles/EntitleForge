@@ -30,4 +30,9 @@ public static class Policies
     /// Create and revoke API keys, and read the OpenAPI document.
     /// </summary>
     public const string ManageApiKeys = nameof(ManageApiKeys);
+
+    /// <summary>
+    /// Change the app's settings and see the server's status.
+    /// </summary>
+    public const string ManageSettings = nameof(ManageSettings);
 }

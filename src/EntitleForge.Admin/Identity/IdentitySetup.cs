@@ -72,7 +72,8 @@ public static class IdentitySetup
             .AddPolicy(Policies.ManageCatalog, p => p.RequireRole(Roles.Administrator))
             .AddPolicy(Policies.IssueLicenses, p => p.RequireRole(Roles.Administrator, Roles.Issuer))
             .AddPolicy(Policies.ViewLicenseKeys, p => p.RequireRole(Roles.Administrator, Roles.Issuer))
-            .AddPolicy(Policies.ManageApiKeys, p => p.RequireRole(Roles.Administrator));
+            .AddPolicy(Policies.ManageApiKeys, p => p.RequireRole(Roles.Administrator))
+            .AddPolicy(Policies.ManageSettings, p => p.RequireRole(Roles.Administrator));
 
         services.AddScoped<CurrentUser>();
         services.AddScoped<UserAdminService>();

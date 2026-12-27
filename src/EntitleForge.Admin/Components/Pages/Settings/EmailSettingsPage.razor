@@ -1,0 +1,219 @@
+@page "/admin/settings"
+@page "/admin/settings/email"
+@using Microsoft.Extensions.Options
+@inject EmailSettingsService EmailService
+@inject IOptions<EmailOptions> Options
+@inject CurrentUser Me
+
+<SettingsShell Title="Email">
+    @if (_current is null)
+    {
+        <div class="card-body text-secondary">Loading…</div>
+    }
+    else
+    {
+        <div class="card-body">
+            <h2 class="mb-1">Email</h2>
+            <p class="text-secondary">Used to send customers their sign-in codes for the portal. Changes apply to the next email, without a restart.</p>
+
+            @if (_current.Unreadable.Count > 0)
+            {
+                <div class="alert alert-danger" role="alert">
+                    <div class="alert-icon"><Icon Name="alert-triangle" Class="alert-icon" /></div>
+                    <div>
+                        The saved user name or password can't be decrypted, so no email is sent. The database was probably restored without its
+                        <code>dp-keys</code> folder. Enter them again and save.
+                    </div>
+                </div>
+            }
+            else if (!_current.Value.SmtpEnabled)
+            {
+                <div class="alert alert-warning" role="alert">
+                    <div class="alert-icon"><Icon Name="alert-triangle" Class="alert-icon" /></div>
+                    <div>
+                        SMTP is off, so customers don't receive sign-in codes. Emails are written to <code>@Options.Value.PickupDirectory</code> instead.
+                    </div>
+                </div>
+            }
+
+            <h3 class="card-title mt-4">Sender</h3>
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label class="form-label required" for="e-from">Address</label>
+                    <input id="e-from" type="email" class="form-control" placeholder="licensing@example.com" @bind="_edit.From" />
+                    <small class="form-hint">The SMTP server must be allowed to send from this address.</small>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="e-name">Name</label>
+                    <input id="e-name" class="form-control" @bind="_edit.FromName" />
+                </div>
+            </div>
+
+            <h3 class="card-title mt-4">SMTP server</h3>
+            <label class="form-check form-switch mb-3">
+                <input class="form-check-input" type="checkbox" @bind="_edit.SmtpEnabled" />
+                <span class="form-check-label">Send email through SMTP</span>
+            </label>
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label class="form-label @(_edit.SmtpEnabled ? "required" : "")" for="e-host">Host</label>
+                    <input id="e-host" class="form-control" placeholder="smtp.example.com" @bind="_edit.Host" />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="e-security">Encryption</label>
+                    <select id="e-security" class="form-select" @bind="_edit.Security" @bind:after="SuggestPort">
+                        <option value="@SmtpSecurity.StartTls">STARTTLS</option>
+                        <option value="@SmtpSecurity.SslOnConnect">TLS</option>
+                        <option value="@SmtpSecurity.None">None</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label" for="e-port">Port</label>
+                    <input id="e-port" type="number" min="1" max="65535" class="form-control" @bind="_edit.Port" />
+                </div>
+            </div>
+            @if (_edit.Security == SmtpSecurity.None)
+            {
+                <div class="text-warning mt-2">
+                    <Icon Name="alert-triangle" Class="icon-sm me-1" />Emails, including sign-in codes, cross the network in clear text. Only use this for a mail relay on this machine or a trusted network.
+                </div>
+            }
+
+            <label class="form-check form-switch mt-3 mb-3">
+                <input class="form-check-input" type="checkbox" @bind="_signIn" />
+                <span class="form-check-label">The server requires a user name and password</span>
+            </label>
+            @if (_signIn)
+            {
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label class="form-label required" for="e-user">User name</label>
+                        <input id="e-user" class="form-control" autocomplete="off" @bind="_edit.UserName" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label @(_hasPassword ? "" : "required")" for="e-password">Password</label>
+                        <input id="e-password" type="password" class="form-control" autocomplete="new-password"
+                               placeholder="@(_hasPassword ? "A password is saved" : null)" @bind="_edit.Password" />
+                        @if (_hasPassword)
+                        {
+                            <small class="form-hint">Leave it empty to keep the saved one. Enter it again if you change the host, port or encryption.</small>
+                        }
+                    </div>
+                </div>
+                <small class="form-hint mt-2">Both are encrypted in the database.</small>
+            }
+            else if (_hasPassword)
+            {
+                <small class="form-hint">Saving removes the saved user name and password.</small>
+            }
+
+            <h3 class="card-title mt-4">Test</h3>
+            <label class="form-label" for="e-test">Send a test email to</label>
+            <div class="row g-2">
+                <div class="col-md-6"><input id="e-test" type="email" class="form-control" placeholder="you@example.com" @bind="_testTo" /></div>
+                <div class="col-auto">
+                    <button class="btn" disabled="@_busy" @onclick="TestAsync"><Icon Name="mail" /> @(_testing ? "Sending…" : "Send test email")</button>
+                </div>
+            </div>
+            <small class="form-hint">Uses the values above, even if they aren't saved yet.</small>
+
+            @* Next to the buttons, where it is seen. *@
+            @if (_message is not null)
+            {
+                <div class="alert @(_isError ? "alert-danger" : "alert-success") alert-dismissible mt-4 mb-0" role="alert">
+                    <div class="alert-icon"><Icon Name="@(_isError ? "alert-circle" : "check")" Class="alert-icon" /></div>
+                    <div>@_message</div>
+                    <button type="button" class="btn-close" aria-label="Close" @onclick="() => _message = null"></button>
+                </div>
+            }
+        </div>
+        <div class="card-footer d-flex align-items-center mt-auto">
+            <div class="text-secondary small">
+                @if (_current.UpdatedUtc is { } updated)
+                {
+                    <span>Last changed by @_current.UpdatedBy on @updated.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</span>
+                }
+            </div>
+            <button class="btn btn-primary ms-auto" disabled="@_busy" @onclick="SaveAsync"><Icon Name="check" /> Save</button>
+        </div>
+    }
+</SettingsShell>
+
+@code {
+    private SettingsSnapshot<EmailSettings>? _current;
+    private EmailSettings _edit = new();
+    private bool _hasPassword, _signIn, _busy, _testing, _isError;
+    private string? _message;
+    private string _testTo = "";
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        (_current, _hasPassword) = await EmailService.GetAsync();
+        _edit = _current.Value with { };
+        _signIn = _edit.UserName is not null || _current.Unreadable.Count > 0;
+    }
+
+    // What the user sees: switching sign-in off hides the user name, so it must not be used either.
+    private EmailSettings Entered()
+    {
+        if (_signIn && string.IsNullOrWhiteSpace(_edit.UserName))
+        {
+            throw new ArgumentException("Enter the user name.");
+        }
+
+        return _signIn ? _edit : _edit with { UserName = null, Password = null };
+    }
+
+    // Only replaces the usual port of the other choices, not one that was typed in.
+    private void SuggestPort() => _edit.Port = (_edit.Security, _edit.Port) switch
+    {
+        (SmtpSecurity.StartTls, 465) => 587,
+        (SmtpSecurity.SslOnConnect, 587 or 25) => 465,
+        _ => _edit.Port,
+    };
+
+    private Task SaveAsync() => RunAsync(async by =>
+    {
+        await EmailService.SaveAsync(Entered(), _current!.Version, by);
+        await LoadAsync();
+        return "The email settings are saved.";
+    });
+
+    private async Task TestAsync()
+    {
+        _testing = true;
+        await RunAsync(async by =>
+        {
+            await EmailService.TestAsync(Entered(), _testTo, by);
+            return $"The server accepted the test email to {_testTo.Trim()}. Check that it arrives.";
+        });
+        _testing = false;
+    }
+
+    private async Task RunAsync(Func<string, Task<string>> action)
+    {
+        if (_busy)
+        {
+            return;
+        }
+
+        _busy = true;
+        _message = null;
+        try
+        {
+            _message = await action(await Me.RequireAsync(Policies.ManageSettings));
+            _isError = false;
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or UnauthorizedAccessException)
+        {
+            _message = ex.Message;
+            _isError = true;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

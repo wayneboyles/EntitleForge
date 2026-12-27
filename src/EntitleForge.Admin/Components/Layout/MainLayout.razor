@@ -42,6 +42,9 @@
                     <AuthorizeView Policy="@Policies.ManageApiKeys" Context="auth">
                         <SideLink Href="admin/api-keys" IconName="api" Title="API keys" />
                     </AuthorizeView>
+                    <AuthorizeView Policy="@Policies.ManageSettings" Context="auth">
+                        <SideLink Href="admin/settings" IconName="settings" Title="Settings" />
+                    </AuthorizeView>
                 </ul>
             </nav>
 

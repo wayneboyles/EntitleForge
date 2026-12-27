@@ -31,7 +31,7 @@ contents:
     dst: /usr/share/doc/entitleforge/copyright
     file_info:
       mode: 0644
-  # The settings may hold the SMTP password. The service can read them, and only root can change them.
+  # The service can read them, and only root can change them.
   - dst: /etc/entitleforge
     type: dir
     file_info:
