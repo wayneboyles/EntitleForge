@@ -15,7 +15,7 @@ partial class AdminDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261223191159_RemoveDevelopmentKey";
+    public override string LastMigrationId => "20261227163029_AddSettings";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -464,6 +464,33 @@ partial class AdminDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("ProductId", "Id");
 
                 b.ToTable("SigningKeys");
+            });
+
+        modelBuilder.Entity("EntitleForge.Admin.Data.Entities.StoredSection", b =>
+            {
+                b.Property<string>("Name")
+                    .HasMaxLength(50)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Json")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("UpdatedBy")
+                    .IsRequired()
+                    .HasMaxLength(256)
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime>("UpdatedUtc")
+                    .HasColumnType("TEXT");
+
+                b.Property<int>("Version")
+                    .IsConcurrencyToken()
+                    .HasColumnType("INTEGER");
+
+                b.HasKey("Name");
+
+                b.ToTable("Settings");
             });
 
         modelBuilder.Entity("EntitleForge.Admin.Identity.AdminUser", b =>

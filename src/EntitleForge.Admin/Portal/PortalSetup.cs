@@ -3,7 +3,6 @@ using System.Threading.RateLimiting;
 using EntitleForge.Admin.Api;
 using EntitleForge.Admin.Data;
 using EntitleForge.Admin.Data.Entities;
-using EntitleForge.Admin.Email;
 using EntitleForge.Admin.Utils;
 
 using Microsoft.AspNetCore.Antiforgery;
@@ -13,7 +12,7 @@ using Microsoft.EntityFrameworkCore;
 namespace EntitleForge.Admin.Portal;
 
 /// <summary>
-/// Sets up the customer portal: its settings, email, sign-in services, cookie, policy, rate limiting and endpoints.
+/// Sets up the customer portal: its settings, sign-in services, cookie, policy, rate limiting and endpoints.
 /// </summary>
 public static class PortalSetup
 {
@@ -21,27 +20,12 @@ public static class PortalSetup
     /// Adds the customer portal's services.
     /// </summary>
     /// <param name="services">The app's services.</param>
-    /// <param name="configuration">The app's configuration; settings are read from its "Portal" and "Email" sections.</param>
-    /// <param name="dataDir">The admin data folder, where mail is written when no SMTP server is set.</param>
-    /// <param name="contentRoot">The folder a relative "Email:PickupDirectory" starts from.</param>
+    /// <param name="configuration">The app's configuration; settings are read from its "Portal" section.</param>
     /// <returns>The same service collection.</returns>
-    public static IServiceCollection AddCustomerPortal(this IServiceCollection services, IConfiguration configuration, string dataDir, string contentRoot)
+    public static IServiceCollection AddCustomerPortal(this IServiceCollection services, IConfiguration configuration)
     {
         services.Configure<PortalOptions>(configuration.GetSection("Portal"));
         var options = configuration.GetSection("Portal").Get<PortalOptions>() ?? new PortalOptions();
-
-        services.Configure<EmailOptions>(configuration.GetSection("Email"));
-        services.PostConfigure<EmailOptions>(o => o.PickupDirectory = string.IsNullOrWhiteSpace(o.PickupDirectory)
-            ? Path.Combine(dataDir, "mail-outbox")
-            : PathUtils.Resolve(o.PickupDirectory, contentRoot));
-        if (string.IsNullOrWhiteSpace(configuration["Email:Smtp:Host"]))
-        {
-            services.AddSingleton<IEmailSender, PickupDirectoryEmailSender>();
-        }
-        else
-        {
-            services.AddSingleton<IEmailSender, SmtpEmailSender>();
-        }
 
         services.AddSingleton<PortalSignInQueue>();
         services.AddSingleton<PortalSignInService>();

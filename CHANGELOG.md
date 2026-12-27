@@ -8,6 +8,21 @@ They share one version number.
 
 ## [Unreleased]
 
+## [0.7.0] - Unreleased
+
+The first version of the server with installers: those listed under 0.6.0 were not released.
+
+### Added
+
+- **Server:** a settings page for Administrators. Email is set up there, with a button that sends a test email. Changes apply without a restart.
+- **Server:** a status page with the locations and sizes of the data, the free disk space, the version and the account the app runs as.
+
+### Changed
+
+- **Server:** email settings are kept in the database, with the SMTP user name and password encrypted. `Email:From`, `Email:FromName` and
+  `Email:Smtp` in a settings file or environment variable are ignored: enter them under *Settings*, *Email*. `Email:PickupDirectory` stays in the file.
+- **Server:** signing in to an SMTP server without encryption is refused.
+
 ## [0.6.0] - 2026-12-26
 
 ### Added

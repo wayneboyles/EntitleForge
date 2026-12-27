@@ -58,6 +58,11 @@ public sealed class AdminDbContext(DbContextOptions<AdminDbContext> options) : I
     public DbSet<ApiClient> ApiClients => Set<ApiClient>();
 
     /// <summary>
+    /// The settings changed in the app, one row per section. Use <see cref="EntitleForge.Admin.Settings.SettingsStore"/>, which encrypts the secrets.
+    /// </summary>
+    public DbSet<StoredSection> Settings => Set<StoredSection>();
+
+    /// <summary>
     /// Configures keys, indexes, relationships and value conversions.
     /// </summary>
     /// <param name="b">The model builder.</param>
@@ -131,5 +136,7 @@ public sealed class AdminDbContext(DbContextOptions<AdminDbContext> options) : I
             e.HasIndex(c => c.KeyPrefix).IsUnique();
             e.Property(c => c.Scopes).HasConversion<int>();
         });
+
+        b.Entity<StoredSection>(e => e.Property(s => s.Version).IsConcurrencyToken());
     }
 }

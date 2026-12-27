@@ -1,28 +1,13 @@
 namespace EntitleForge.Admin.Email;
 
 /// <summary>
-/// "Email" settings. With no <see cref="SmtpOptions.Host" />, mail is written to <see cref="PickupDirectory" />
-/// instead of sent.
+/// The "Email" section of the settings file. Everything else about email is in <see cref="EmailSettings"/>, in the database.
 /// </summary>
 public sealed class EmailOptions
 {
     /// <summary>
-    /// Sender address, e.g. "licensing@example.com". Required to send through SMTP.
-    /// </summary>
-    public string From { get; set; } = "licensing@localhost";
-
-    /// <summary>
-    /// The sender's display name.
-    /// </summary>
-    public string FromName { get; set; } = "Licensing";
-
-    /// <summary>
-    /// Where messages go when no SMTP server is set: one .eml file each. Defaults to "mail-outbox" in the data folder.
+    /// Where messages go while SMTP is off: one .eml file each. Defaults to "mail-outbox" in the data folder. Not on the
+    /// settings page, because it decides where the server writes files.
     /// </summary>
     public string? PickupDirectory { get; set; }
-
-    /// <summary>
-    /// The SMTP server to send through.
-    /// </summary>
-    public SmtpOptions Smtp { get; set; } = new();
 }

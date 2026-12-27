@@ -32,8 +32,7 @@ Then create the first Administrator:
 To **update**, run the install command again. Settings and data are kept.
 
 To change **settings**, edit `/etc/entitleforge/appsettings.json` with `sudo`, then run `sudo systemctl restart entitleforge`.
-Only root and the service can read the file, so the SMTP password can go in it. Don't edit the files in `/opt/entitleforge`:
-updates replace them.
+Don't edit the files in `/opt/entitleforge`: updates replace them. [Email is set up in the app](#set-up-email).
 
 To **remove** it, run `sudo apt remove entitleforge` or `sudo dnf remove entitleforge`. The data folder is always kept.
 
@@ -51,8 +50,8 @@ To **remove** it, run `sudo apt remove entitleforge` or `sudo dnf remove entitle
 
 To **update**, run `docker compose pull`, then `docker compose up -d`.
 
-To change **settings**, add them to `environment` in `compose.yaml`, with two underscores between the parts: `Email:Smtp:Host`
-becomes `Email__Smtp__Host`. Then run `docker compose up -d`.
+To change **settings**, add them to `environment` in `compose.yaml`, with two underscores between the parts: `Portal:PublicUrl`
+becomes `Portal__PublicUrl`. Then run `docker compose up -d`. [Email is set up in the app](#set-up-email).
 
 The customer portal and the API answer only over HTTPS, even on the Docker computer itself: to the app, requests from outside the
 container never look local. [Set up a proxy](#make-it-reachable-from-other-machines) to use them.
@@ -96,8 +95,22 @@ over for Administrators instead: `icacls <folder> /setowner *S-1-5-32-544 /T`.
 Edit `C:\Program Files\EntitleForge\appsettings.Production.json` as an administrator, then run
 `Restart-Service EntitleForge`. Don't edit `appsettings.json`: updates replace it.
 
-Only administrators and the service can read the file, so the SMTP password can go in it, as `Email:Smtp:Password`. Don't use
-the service's environment variables for that: any user of the server can read them in the registry.
+Only administrators and the service can read the file. [Email is set up in the app](#set-up-email).
+
+## Set up email
+
+Customers sign in to the portal with a code sent by email. Until SMTP is on, those emails are only written to the `mail-outbox` folder
+in the data folder.
+
+1. Sign in as an Administrator and open *Settings*, *Email*.
+2. Enter the sender and your SMTP server, and turn on *Send email through SMTP*.
+3. Select *Send test email*. If it fails, the page shows the server's answer.
+4. Save. The settings apply to the next email, without a restart.
+
+The settings are kept in the database, with the user name and password encrypted. `Email:From`, `Email:FromName` and `Email:Smtp` in a
+settings file or environment variable are ignored.
+
+*Settings*, *Status* shows where the data folder, the database and the settings file are on this server.
 
 ## Keep the settings in another folder
 
@@ -291,7 +304,8 @@ docker compose start
 3. Run `Start-Service EntitleForge` and sign in.
 4. On each product's keys tab, restore each signing key from its backup. It keeps its number, so issued licenses and shipped apps
    keep working.
+5. If email needs a password, enter the user name and password again under *Settings*, *Email*.
 
 Use the same steps to turn a copy you ran from a console into a service: its key ring belongs to your account, not the service's.
 
-Coming from Linux, copy `dp-keys` too, and skip step 4.
+Coming from Linux, copy `dp-keys` too, and skip steps 4 and 5.

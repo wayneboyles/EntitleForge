@@ -82,7 +82,9 @@ Shipped apps and issued keys depend on these:
 - `scripts/test-msi.ps1` tests the Windows installer by installing it for real, so only run it in Windows Sandbox or on a spare machine. Run it after any change to `deployment/windows/msi`: it proves that the signing keys survive an update. The MSI's `UpgradeCode` is permanent. The data folder is made by the app (`WindowsDataFolder`), not by the MSI, so removal can't delete it.
 - `.github/workflows/release.yml` releases the server app, and `publish-nuget.yml` the NuGet packages. Both are started by hand, from `main` only; the steps are at the top of each file. The release tests the Windows, Linux and Docker builds on clean machines and publishes those same files. `install.sh`, `compose.yaml` and the server guide download them by name, so don't rename them.
 - `Admin:SettingsFile` names a settings file outside the app's folder (`ExternalSettings`). Installers set it; the app never guesses a location.
-- Without `Email:Smtp:Host`, portal emails (including sign-in codes) are written to `mail-outbox/` instead of sent.
+- Settings that Administrators change in the app are in the database, one `Settings` row per section, and only there: don't also read them from `appsettings.json`. Add a section as a flat class with `ISettingsSection`, mark secrets `[Sensitive]` so `SettingsStore` encrypts them, and add its page to `SettingsShell`. Section names, the names of sensitive properties and the purpose `EntitleForge.Settings.v1` are permanent. Settings needed before the database is open (paths, addresses, ports, proxies) stay in the file.
+- While SMTP is off (the default), portal emails (including sign-in codes) are written to `mail-outbox/` instead of sent. A stored SMTP password must never be used with another host, port or encryption than it was saved for, nor sent to the page.
+- Never open `licenses.db` directly while the app runs: on Linux, closing it drops SQLite's locks. Ask SQLite, as `ServerStatusService` does.
 
 ## Agent skills
 

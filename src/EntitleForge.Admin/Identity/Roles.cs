@@ -33,7 +33,7 @@ public static class Roles
     /// <returns>A short description, or the role name itself when it is not a built-in role.</returns>
     public static string Describe(string role) => role switch
     {
-        Administrator => "Everything, including users, API keys, products and signing keys",
+        Administrator => "Everything, including users, API keys, products, signing keys and settings",
         Issuer => "Customers and licenses; products read-only",
         Viewer => "Read-only; license keys hidden",
         _ => role,

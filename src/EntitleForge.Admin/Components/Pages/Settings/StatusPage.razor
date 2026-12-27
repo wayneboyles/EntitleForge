@@ -1,0 +1,90 @@
+@page "/admin/settings/status"
+@inject ServerStatusService StatusService
+@inject IJSRuntime JS
+
+<SettingsShell Title="Status">
+    <div class="card-body">
+        <div class="d-flex align-items-center mb-3">
+            <h2 class="mb-0">Status</h2>
+            <button class="btn btn-sm ms-auto" disabled="@_loading" @onclick="LoadAsync"><Icon Name="refresh" /> Refresh</button>
+        </div>
+
+        @if (_status is null)
+        {
+            <div class="text-secondary">Loading…</div>
+        }
+        else
+        {
+            <div class="datagrid mb-4" style="--tblr-datagrid-item-width: 10rem">
+                <div class="datagrid-item"><div class="datagrid-title">Version</div><div class="datagrid-content">@_status.Version</div></div>
+                <div class="datagrid-item"><div class="datagrid-title">Runs as</div><div class="datagrid-content">@_status.RunsAs</div></div>
+                <div class="datagrid-item"><div class="datagrid-title">Account</div><div class="datagrid-content">@_status.Account</div></div>
+                <div class="datagrid-item"><div class="datagrid-title">Operating system</div><div class="datagrid-content">@_status.OperatingSystem</div></div>
+                <div class="datagrid-item"><div class="datagrid-title">.NET</div><div class="datagrid-content">@_status.Runtime</div></div>
+                <div class="datagrid-item">
+                    <div class="datagrid-title">Free space for data</div>
+                    <div class="datagrid-content">@(_status.FreeBytes is { } free ? ByteSize.Format(free) : "Unknown")</div>
+                </div>
+            </div>
+
+            <h3 class="card-title">Files and folders</h3>
+            @if (_status.InContainer)
+            {
+                <div class="alert alert-info" role="alert">
+                    <div class="alert-icon"><Icon Name="info-circle" Class="alert-icon" /></div>
+                    <div>These paths are inside the container. On the computer that runs it, the data folder is a Docker volume.</div>
+                </div>
+            }
+            <div class="table-responsive">
+                <table class="table table-vcenter">
+                    <thead><tr><th>Location</th><th>Size</th><th>Status</th><th class="w-1"></th></tr></thead>
+                    <tbody>
+                        @foreach (var p in _status.Paths)
+                        {
+                            <tr>
+                                <td>
+                                    <div class="fw-bold">@p.Name</div>
+                                    <code class="text-break">@p.Path</code>
+                                    <div class="text-secondary small">@p.Description</div>
+                                </td>
+                                <td class="text-nowrap">@(p.SizeBytes is { } size ? ByteSize.Format(size) : "–")</td>
+                                <td class="text-nowrap">
+                                    @if (!p.Exists) { <span class="status status-secondary"><span class="status-dot"></span> Doesn't exist</span> }
+                                    else if (p.CanWrite) { <span class="status status-green"><span class="status-dot"></span> Writable</span> }
+                                    else if (p.MustWrite) { <span class="status status-red"><span class="status-dot"></span> Not writable</span> }
+                                    else { <span class="status status-secondary"><span class="status-dot"></span> Read-only</span> }
+                                </td>
+                                <td>
+                                    <button class="btn btn-sm" aria-label="Copy the path of the @p.Name.ToLowerInvariant()" @onclick="() => CopyAsync(p.Path)">
+                                        <Icon Name="@(_copied == p.Path ? "check" : "copy")" /> @(_copied == p.Path ? "Copied" : "Copy")
+                                    </button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</SettingsShell>
+
+@code {
+    private ServerStatus? _status;
+    private bool _loading;
+    private string? _copied;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _copied = null;
+        _status = await StatusService.GetAsync();
+        _loading = false;
+    }
+
+    private async Task CopyAsync(string path)
+    {
+        try { await JS.InvokeVoidAsync("copyText", path); _copied = path; } catch (JSException) { }
+    }
+}

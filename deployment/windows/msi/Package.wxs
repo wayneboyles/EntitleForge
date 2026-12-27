@@ -49,7 +49,7 @@
 				<util:EventSource Log="Application" Name="EntitleForge" EventMessageFile="[INSTALLFOLDER]System.Diagnostics.EventLog.Messages.dll" />
 			</Component>
 
-			<!-- Kept by updates and by removal. It may hold the SMTP password, so only administrators and the service can read it. -->
+			<!-- Kept by updates and by removal. Only administrators and the service can read it. -->
 			<Component Directory="INSTALLFOLDER" Permanent="yes" NeverOverwrite="yes">
 				<File Source="appsettings.Production.json" KeyPath="yes">
 					<PermissionEx Sddl="O:BAG:SYD:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;FR;;;$(ServiceSid))" />
