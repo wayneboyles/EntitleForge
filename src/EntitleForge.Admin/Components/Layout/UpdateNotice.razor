@@ -1,0 +1,52 @@
+@using EntitleForge.Admin.Updates
+@inject UpdateChecker Updates
+@inject IJSRuntime JS
+
+@* Closing it is remembered in the browser, for this version only: the next release shows a new notice. *@
+@if (_version is not null)
+{
+    <div class="alert alert-info alert-dismissible mt-3 mb-0 d-print-none" role="status">
+        <div class="alert-icon"><Icon Name="download" Class="alert-icon" /></div>
+        <div>
+            EntitleForge @_version is available.
+            <a href="@UpdateChecker.ReleasesUrl" target="_blank" rel="noopener" class="alert-link">See the release on GitHub</a>
+        </div>
+        <button type="button" class="btn-close" aria-label="Close" @onclick="CloseAsync"></button>
+    </div>
+}
+
+@code {
+    private const string StorageKey = "entitleforge.closed-update";
+
+    private string? _version;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || Updates.AvailableVersion is not { } available)
+        {
+            return;
+        }
+
+        // Read first, so that a closed notice never flashes up.
+        try
+        {
+            if (await JS.InvokeAsync<string?>("localStorage.getItem", StorageKey) == available)
+            {
+                return;
+            }
+        }
+        catch (JSException) { } // the browser doesn't allow storage
+        catch (JSDisconnectedException) { return; }
+
+        _version = available;
+        StateHasChanged();
+    }
+
+    private async Task CloseAsync()
+    {
+        var closed = _version;
+        _version = null;
+        try { await JS.InvokeVoidAsync("localStorage.setItem", StorageKey, closed); }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException) { } // closed until the page is reloaded
+    }
+}
