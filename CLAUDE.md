@@ -25,6 +25,7 @@ bash scripts/test-docker.sh 0.6.0                 # the image from pack-docker.p
 npm --prefix public ci                            # the website's packages; needs Node
 npm --prefix public run dev                       # the website, on http://localhost:4321
 npm --prefix public run build                     # into public/dist; also checks types and every link
+./scripts/deploy-website.ps1 -Server <user@host>  # builds it and replaces the live website over SSH; only when asked to
 
 dotnet tool restore                               # dotnet-ef and docfx, from dotnet-tools.json
 dotnet ef migrations add <Name> --project src/EntitleForge.Admin --output-dir Data/Migrations
