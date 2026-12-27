@@ -1,0 +1,18 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dotnet/docfx/main/schemas/docfx.schema.json",
+  "metadata": [
+    {
+      "src": [
+        {
+          "src": "../src",
+          "files": [
+            "EntitleForge/EntitleForge.csproj",
+            "EntitleForge.AspNetCore/EntitleForge.AspNetCore.csproj"
+          ]
+        }
+      ],
+      "dest": ".generated/docfx",
+      "outputFormat": "markdown"
+    }
+  ]
+}

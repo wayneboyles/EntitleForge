@@ -24,7 +24,7 @@ In Blazor, use `[RequiresFeature]` for a page and `<FeatureGate>` for part of on
 
 ## More
 
-- [Getting started](https://github.com/wayneboyles/EntitleForge/blob/main/docs/guides/getting-started.md)
-- [Gate features](https://github.com/wayneboyles/EntitleForge/blob/main/docs/guides/gate-features.md)
-- [Set up LicensedRouter](https://github.com/wayneboyles/EntitleForge/blob/main/docs/examples/blazor-router.md)
+- [Getting started](https://github.com/wayneboyles/EntitleForge/blob/main/public/src/content/docs/guides/getting-started.md)
+- [Gate features](https://github.com/wayneboyles/EntitleForge/blob/main/public/src/content/docs/guides/gate-features.md)
+- [Set up LicensedRouter](https://github.com/wayneboyles/EntitleForge/blob/main/public/src/content/docs/examples/blazor-router.md)
 - [Report a security problem privately](https://github.com/wayneboyles/EntitleForge/blob/main/SECURITY.md)

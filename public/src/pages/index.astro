@@ -1,0 +1,316 @@
+---
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
+import icon from '../../../assets/icon.svg?url';
+import Icon from '../components/Icon.astro';
+import { sections } from '../navigation';
+
+const features = [
+	{ icon: 'license', title: 'Signed, offline keys', text: 'Compact keys with an ECDSA P-256 signature. Apps check them with no network call, and keys without new options stay readable by older builds.' },
+	{ icon: 'package', title: 'Editions and features', text: 'Up to 64 features per product, grouped into editions. Retire a feature without reusing its bit.' },
+	{ icon: 'device-desktop', title: 'Machine binding', text: 'Lock a key to one machine. Customers move it themselves in the portal, within the number of changes you allow.' },
+	{ icon: 'refresh', title: 'Online checks and revocation', text: 'Optional check-ins with a grace period for working offline, so a revoked key stops working without breaking offline users.' },
+	{ icon: 'users', title: 'Customer portal', text: 'Customers sign in with a code sent by email to see their licenses, copy keys and manage machines. No passwords to look after.' },
+	{ icon: 'api', title: 'REST API with scoped keys', text: 'Issue, read and revoke licenses from your store or CRM with API keys limited to the scopes they need. Rate limited.' },
+] as const;
+
+const security = [
+	{ icon: 'key', title: 'Private keys stay on the server', text: 'Your app gets only public keys. Signing keys are encrypted at rest and decrypted only while signing.' },
+	{ icon: 'shield-check', title: 'Signed answers', text: 'The online check answers with a signature and echoes the app’s nonce, so a fake or replayed “valid” is rejected.' },
+	{ icon: 'lock', title: 'Sealed on the machine', text: 'Activated licenses are stored encrypted with DPAPI on Windows, or a machine-bound key elsewhere.' },
+	{ icon: 'user-cog', title: 'Least privilege', text: 'Administrator, Issuer and Viewer roles. Viewers never see license keys.' },
+] as const;
+---
+
+<StarlightPage
+	frontmatter={{
+		title: 'Licensing for ASP.NET Core and Blazor apps',
+		description: 'EntitleForge issues signed, offline-verifiable license keys for ASP.NET Core and Blazor apps, with feature gating, machine binding, online revocation and a customer portal.',
+		template: 'splash',
+	}}
+>
+	<div class="landing not-content">
+		<section class="hero">
+			<div class="wrap hero-body">
+				<div>
+					<span class="eyebrow"><Icon name="star" size={16} /> Self-hosted licensing for .NET</span>
+					<h1 id="_top">License your apps.<br /><span class="accent">Forge</span> the entitlements.</h1>
+					<p class="lead">
+						EntitleForge issues signed license keys that your ASP.NET Core and Blazor apps check offline, turns features on per
+						edition, and lets you revoke a key from one admin panel you run yourself.
+					</p>
+					<div class="actions">
+						<a class="button amber" href="/guides/getting-started/">Get started</a>
+						<a class="button ghost" href="#how">See how it works</a>
+					</div>
+					<ul class="points">
+						<li><Icon name="check" size={16} /> Works offline</li>
+						<li><Icon name="check" size={16} /> No secrets in your app</li>
+						<li><Icon name="check" size={16} /> One folder to back up</li>
+					</ul>
+				</div>
+				<div class="key-card" role="group" aria-label="An example license">
+					<div class="key-card-head">
+						<img src={icon} alt="" width="40" height="40" />
+						<div>
+							<div class="key-card-title">Contoso Reporting · Professional</div>
+							<div class="key-card-sub">Issued to Fabrikam Ltd · Expires in 365 days</div>
+						</div>
+						<span class="status"><span class="dot"></span> Valid</span>
+					</div>
+					<div class="key-text">GJAQC-AEYTE-OBRGE-4ZTIM-ZQGI3-DMNRX-G4ZDK-MJWGQ-3TMNZ…</div>
+					<div class="chips">
+						<span class="chip on">Dashboards</span>
+						<span class="chip on">Exports</span>
+						<span class="chip on">Scheduling</span>
+						<span class="chip off">Audit trail</span>
+					</div>
+					<div class="key-meta">
+						<span><Icon name="device-desktop" size={16} /> Bound to 1 machine</span>
+						<span><Icon name="shield-check" size={16} /> ECDSA P-256 signed</span>
+					</div>
+				</div>
+			</div>
+		</section>
+
+		<section class="section" id="features">
+			<div class="wrap">
+				<div class="section-head">
+					<h2>Everything between “sold” and “switched on”</h2>
+					<p>Model your products, issue keys, gate features in code and support customers, in one place.</p>
+				</div>
+				<div class="grid three">
+					{features.map((f) => (
+						<div class="card">
+							<span class="card-icon"><Icon name={f.icon} /></span>
+							<h3>{f.title}</h3>
+							<p>{f.text}</p>
+						</div>
+					))}
+				</div>
+			</div>
+		</section>
+
+		<section class="section tint" id="how">
+			<div class="wrap">
+				<div class="section-head">
+					<h2>From product to protected app in three steps</h2>
+				</div>
+				<ol class="grid three steps">
+					<li class="card">
+						<span class="step">1</span>
+						<h3>Define the product</h3>
+						<p>Add editions and features in the admin panel. EntitleForge creates the product’s signing key and generates a <code>ProductLicense.cs</code> that holds only the public keys.</p>
+					</li>
+					<li class="card">
+						<span class="step">2</span>
+						<h3>Wire up your app</h3>
+						<p>Install the NuGet package, add the generated file and call <code>AddLicensing</code>. Gate pages, components and endpoints by feature.</p>
+					</li>
+					<li class="card">
+						<span class="step">3</span>
+						<h3>Issue and support</h3>
+						<p>Issue keys by hand or from your store through the REST API. Customers activate offline and manage their own machines in the portal.</p>
+					</li>
+				</ol>
+			</div>
+		</section>
+
+		<section class="section" id="integrate">
+			<div class="wrap integrate">
+				<div>
+					<h2>A few lines in <code>Program.cs</code></h2>
+					<p>
+						Licensing registers like any other service. Features are a generated <code>[Flags]</code> enum, so the compiler catches
+						a typo. Locked content is never sent to the browser.
+					</p>
+					<ul class="checks">
+						<li><Icon name="check" size={18} /> <code>.RequireFeature(…)</code> on minimal APIs</li>
+						<li><Icon name="check" size={18} /> <code>[RequiresFeature]</code> on Blazor pages</li>
+						<li><Icon name="check" size={18} /> <code>&lt;FeatureGate&gt;</code> around premium sections</li>
+					</ul>
+					<p><a class="more" href="/guides/gate-features/">How to gate features <span aria-hidden="true">→</span></a></p>
+				</div>
+				<div class="code-window">
+					<div class="code-window-bar"><span></span><span></span><span></span><em>Program.cs</em></div>
+<pre tabindex="0"><code><span class="c">// The generated file: features, editions and public keys</span>
+<span class="k">builder</span>.Services.<span class="m">AddLicensing</span>(ProductLicense.Product, builder.Configuration);
+
+<span class="k">var</span> app = builder.<span class="m">Build</span>();
+
+app.<span class="m">MapGet</span>(<span class="s">"/api/reports/export"</span>, ExportAsync)
+   .<span class="m">RequireFeature</span>(Feature.Exports);   <span class="c">// 403 unless licensed</span></code></pre>
+					<div class="code-window-bar"><span></span><span></span><span></span><em>Reports.razor</em></div>
+<pre tabindex="0"><code>@attribute [<span class="m">RequiresFeature</span>(Feature.Dashboards)]
+
+&lt;<span class="t">FeatureGate</span> Feature=<span class="s">"Feature.Scheduling"</span>&gt;
+    &lt;<span class="t">ScheduleEditor</span> /&gt;
+&lt;/<span class="t">FeatureGate</span>&gt;</code></pre>
+				</div>
+			</div>
+		</section>
+
+		<section class="section dark" id="security">
+			<div class="wrap">
+				<div class="section-head">
+					<h2>Built so a key can’t be forged, copied or replayed</h2>
+				</div>
+				<div class="grid four">
+					{security.map((s) => (
+						<div class="card">
+							<Icon name={s.icon} size={28} />
+							<h3>{s.title}</h3>
+							<p>{s.text}</p>
+						</div>
+					))}
+				</div>
+			</div>
+		</section>
+
+		<section class="section" id="resources">
+			<div class="wrap">
+				<div class="section-head">
+					<h2>Everything you need to build with it</h2>
+				</div>
+				<div class="grid four">
+					{sections.map((s) => (
+						<a class="card" href={s.href}>
+							<span class="card-icon"><Icon name={s.icon} /></span>
+							<h3>{s.label}</h3>
+							<p>{s.text}</p>
+						</a>
+					))}
+				</div>
+			</div>
+		</section>
+	</div>
+</StarlightPage>
+
+<style is:global>
+	/* The overview fills the window. It is the only page with .landing. */
+	body:has(.landing) .content-panel:first-of-type:not(:has(.landing)) { display: none; }
+	body:has(.landing) main { padding: 0; }
+	body:has(.landing) .content-panel { padding: 0; border: 0; }
+	body:has(.landing) .sl-container { max-width: none; }
+	body:has(.landing) .main-frame { padding-top: var(--sl-nav-height); }
+	body:has(.landing) .site-footer { max-width: 76rem; margin: 0 auto; padding-inline: 1.5rem; }
+	html:has(.landing) { scroll-behavior: smooth; }
+	@media (prefers-reduced-motion: reduce) { html:has(.landing) { scroll-behavior: auto; } }
+</style>
+
+<style>
+	.landing { --card-border: var(--sl-color-gray-5); overflow-x: clip; line-height: 1.6; }
+	:global([data-theme='light']) .landing { --card-border: var(--sl-color-gray-6); }
+	.wrap { max-width: 76rem; margin-inline: auto; padding-inline: 1.5rem; }
+	.landing > :global(* + *) { margin-top: 0; }
+
+	h1, h2, h3 { color: inherit; line-height: 1.15; text-wrap: balance; }
+	h1 { margin: 1.25rem 0; font-size: clamp(2.1rem, 4.4vw, 3.2rem); font-weight: 800; letter-spacing: -0.035em; line-height: 1.05; }
+	h2 { font-size: clamp(1.6rem, 2.6vw, 2.25rem); font-weight: 800; letter-spacing: -0.02em; }
+	h3 { margin-bottom: 0.4rem; font-size: 1.05rem; font-weight: 700; }
+	h1, h2, h3 { color: var(--heading, var(--sl-color-white)); }
+	code { padding: 0.1em 0.35em; border-radius: 0.3rem; background: var(--sl-color-bg-inline-code); color: var(--sl-color-text-accent); font-family: var(--__sl-font-mono); font-size: 0.875em; }
+
+	/* Hero */
+	.hero, .dark { --heading: #fff; color: #fff; }
+	.hero {
+		position: relative;
+		isolation: isolate;
+		padding-block: 5rem 6rem;
+		background:
+			radial-gradient(60rem 30rem at 85% -10%, rgba(167, 139, 250, 0.45), transparent 60%),
+			radial-gradient(40rem 25rem at -10% 110%, rgba(79, 70, 229, 0.55), transparent 60%),
+			var(--ef-ink);
+	}
+	.hero::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		z-index: -1;
+		opacity: 0.07;
+		background-image: linear-gradient(#fff 1px, transparent 1px), linear-gradient(90deg, #fff 1px, transparent 1px);
+		background-size: 48px 48px;
+		mask-image: linear-gradient(to bottom, #000 30%, transparent);
+	}
+	.hero-body { display: grid; gap: 3rem; align-items: center; }
+	.hero-body > *, .integrate > * { min-width: 0; }
+	.eyebrow {
+		display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.35rem 0.8rem;
+		border: 1px solid rgba(251, 191, 36, 0.3); border-radius: 999px; background: rgba(251, 191, 36, 0.12);
+		color: var(--ef-amber); font-size: 0.8125rem; font-weight: 600;
+	}
+	.accent { background: linear-gradient(90deg, var(--ef-violet-soft), var(--ef-amber)); background-clip: text; color: transparent; }
+	.lead { max-width: 34rem; color: rgba(255, 255, 255, 0.8); font-size: 1.15rem; }
+	.actions { display: flex; flex-wrap: wrap; gap: 0.75rem; margin: 2rem 0 1.5rem; }
+	.button { padding: 0.7rem 1.4rem; border: 1px solid transparent; border-radius: 0.65rem; font-weight: 600; text-decoration: none; transition: background-color 0.15s ease; }
+	.button.amber { background: var(--ef-amber); color: var(--ef-ink); }
+	.button.amber:hover { background: #fcd34d; }
+	.button.ghost { border-color: rgba(255, 255, 255, 0.35); color: #fff; }
+	.button.ghost:hover { background: rgba(255, 255, 255, 0.1); }
+	.points, .checks, .steps { padding: 0; list-style: none; }
+	.points { display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; color: rgba(255, 255, 255, 0.75); font-size: 0.9rem; }
+	.points li, .checks li, .key-meta span { display: flex; align-items: center; gap: 0.4rem; }
+	.points :global(svg) { color: var(--ef-amber); }
+
+	/* Example license */
+	.key-card {
+		position: relative; padding: 1.5rem; border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 1.25rem;
+		background: linear-gradient(160deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.04));
+		box-shadow: 0 40px 80px -30px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.15);
+	}
+	.key-card::before { content: ''; position: absolute; inset: -2px; z-index: -1; border-radius: inherit; background: var(--ef-gradient); filter: blur(40px); opacity: 0.55; }
+	.key-card-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.85rem; margin-bottom: 1.25rem; }
+	.key-card-head img { border-radius: 0.6rem; }
+	.key-card-title { font-weight: 700; }
+	.key-card-sub, .key-meta { color: rgba(255, 255, 255, 0.7); font-size: 0.8125rem; }
+	.status { display: inline-flex; align-items: center; gap: 0.4rem; margin-inline-start: auto; padding: 0.25rem 0.7rem; border-radius: 999px; background: rgba(34, 197, 94, 0.15); color: #86efac; font-size: 0.75rem; font-weight: 700; }
+	.dot { width: 0.45rem; height: 0.45rem; border-radius: 50%; background: #4ade80; }
+	.key-text { padding: 0.85rem 1rem; border-radius: 0.7rem; background: rgba(15, 23, 42, 0.6); color: #c4b5fd; font-family: var(--__sl-font-mono); font-size: 0.85rem; letter-spacing: 0.04em; word-break: break-all; }
+	.chips { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 1.1rem 0; }
+	.chip { padding: 0.3rem 0.7rem; border-radius: 0.5rem; font-size: 0.8rem; font-weight: 600; }
+	.chip.on { background: rgba(124, 58, 237, 0.45); }
+	.chip.off { background: rgba(255, 255, 255, 0.06); color: rgba(255, 255, 255, 0.6); text-decoration: line-through; }
+	.key-meta { display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; }
+
+	/* Sections */
+	.section { padding-block: clamp(3.5rem, 8vw, 6rem); }
+	.tint { background: var(--sl-color-bg-sidebar); }
+	.dark { background: radial-gradient(50rem 30rem at 50% 0%, rgba(124, 58, 237, 0.35), transparent 70%), var(--ef-ink); }
+	.section-head { max-width: 42rem; margin: 0 auto 3rem; text-align: center; }
+	.section-head p { margin-top: 0.75rem; font-size: 1.1rem; }
+	.grid { display: grid; gap: 1.5rem; }
+	.card { display: block; padding: 1.75rem; border: 1px solid var(--card-border); border-radius: 1rem; background: var(--ef-surface); color: var(--sl-color-text); text-decoration: none; }
+	a.card { transition: border-color 0.15s ease; }
+	a.card:hover { border-color: var(--sl-color-accent); }
+	.card-icon { display: inline-grid; place-items: center; width: 3rem; height: 3rem; margin-bottom: 1.1rem; border-radius: 0.8rem; background: var(--ef-gradient); color: #fff; }
+	.step { display: inline-grid; place-items: center; width: 2.25rem; height: 2.25rem; margin-bottom: 1rem; border-radius: 50%; background: var(--ef-amber); color: var(--ef-ink); font-weight: 800; }
+	.dark .card { border-color: rgba(255, 255, 255, 0.12); background: rgba(255, 255, 255, 0.05); color: rgba(255, 255, 255, 0.75); }
+	.dark .card :global(svg) { margin-bottom: 1rem; color: var(--ef-amber); }
+
+	.integrate { display: grid; gap: 3rem; align-items: center; }
+	.integrate p { margin-top: 1rem; }
+	.checks { display: grid; gap: 0.6rem; margin-top: 1.5rem; }
+	.checks :global(svg) { flex-shrink: 0; color: var(--sl-color-text-accent); }
+	.more { color: var(--sl-color-text-accent); font-weight: 600; }
+
+	.code-window { overflow: hidden; border: 1px solid #1e293b; border-radius: 1rem; background: var(--ef-ink); }
+	.code-window-bar { display: flex; align-items: center; gap: 0.4rem; padding: 0.7rem 1rem; background: #1e293b; }
+	.code-window-bar span { width: 0.7rem; height: 0.7rem; border-radius: 50%; background: #475569; }
+	.code-window-bar em { margin-inline-start: 0.75rem; color: #cbd5e1; font-size: 0.8rem; font-style: normal; }
+	pre { color-scheme: dark; padding: 1.25rem 1.5rem; overflow-x: auto; color: #e2e8f0; font-size: 0.85rem; line-height: 1.7; }
+	pre code { padding: 0; background: none; color: inherit; font-size: inherit; }
+	.c { color: #94a3b8; }
+	.k { color: #c4b5fd; }
+	.m { color: #93c5fd; }
+	.s { color: #fcd34d; }
+	.t { color: #f9a8d4; }
+
+	@media (min-width: 40rem) {
+		.grid.three, .grid.four { grid-template-columns: repeat(2, 1fr); }
+	}
+	@media (min-width: 60rem) {
+		.hero-body { grid-template-columns: 1.15fr 1fr; }
+		.integrate { grid-template-columns: 5fr 7fr; }
+		.grid.three { grid-template-columns: repeat(3, 1fr); }
+		.grid.four { grid-template-columns: repeat(4, 1fr); }
+	}
+</style>

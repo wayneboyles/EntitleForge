@@ -55,3 +55,35 @@ jobs:
           # "dotnet ef" runs Program.cs, which creates the data folder.
           Admin__DataPath: ${{ runner.temp }}/entitleforge-data
         run: dotnet ef migrations has-pending-model-changes --project src/EntitleForge.Admin --configuration Release --no-build
+
+  website:
+    name: Build the website
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Reads the API reference from the libraries.
+      - name: Install .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 11.0.x
+
+      - name: Install Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Install the packages
+        working-directory: public
+        run: npm ci
+
+      # Also fails for broken links, and for guides that name a type or member that no longer exists.
+      - name: Build
+        working-directory: public
+        run: npm run build

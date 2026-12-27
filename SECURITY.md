@@ -59,4 +59,4 @@ Only test against your own installation, never someone else's.
 - Put it behind HTTPS, and set `Api:KnownProxies` when you use a reverse proxy. See the [server guide](deployment/README.md#make-it-reachable-from-other-machines).
 - Protect the data folder. On Linux, the key ring in `dp-keys` is not encrypted, so file permissions are its only protection.
 - Keep a password-protected backup of every signing key offline.
-- If a private signing key leaks, treat every license signed with it as forgeable, and [replace the key](docs/guides/product-license-file.md#replace-a-signing-key).
+- If a private signing key leaks, treat every license signed with it as forgeable, and [replace the key](public/src/content/docs/guides/product-license-file.md#replace-a-signing-key).
