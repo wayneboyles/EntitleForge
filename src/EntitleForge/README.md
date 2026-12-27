@@ -30,6 +30,6 @@ if (license.IsEnabled(Feature.Reports))
 
 ## More
 
-- [Worker service example](https://github.com/wayneboyles/EntitleForge/blob/main/docs/examples/worker-service.md)
+- [Worker service example](https://github.com/wayneboyles/EntitleForge/blob/main/public/src/content/docs/examples/worker-service.md)
 - [All documentation](https://github.com/wayneboyles/EntitleForge#documentation)
 - [Report a security problem privately](https://github.com/wayneboyles/EntitleForge/blob/main/SECURITY.md)

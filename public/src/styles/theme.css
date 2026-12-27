@@ -1,0 +1,90 @@
+/*
+  EntitleForge's colours for Starlight. The brand values are those of src/EntitleForge.Admin/wwwroot/app.css (.ef-brand)
+  and the logo. Change them here when they change there.
+  Starlight's names are about contrast: "white" is the strongest text colour and "black" the page, also in the light theme.
+*/
+:root {
+	--ef-indigo: #4f46e5;
+	--ef-violet: #7c3aed;
+	--ef-violet-soft: #a78bfa;
+	--ef-amber: #fbbf24;
+	--ef-ink: #0f172a;
+	--ef-ink-violet: #1e1b4b;
+	--ef-gradient: linear-gradient(135deg, var(--ef-indigo), var(--ef-violet));
+	--sl-font: Inter, 'Segoe UI';
+}
+
+/* The dark theme. The header uses it in both themes, like the sidebar of the app itself. */
+:root,
+.page > header {
+	--sl-color-white: #ffffff;
+	--sl-color-gray-1: #f1f5f9;
+	--sl-color-gray-2: #cbd5e1;
+	--sl-color-gray-3: #94a3b8;
+	--sl-color-gray-4: #55647c;
+	--sl-color-gray-5: #2b3850;
+	--sl-color-gray-6: #172136;
+	--sl-color-black: #0b1120;
+	--sl-color-accent-low: #26215c;
+	--sl-color-accent: #6d5df5;
+	--sl-color-accent-high: #c4b5fd;
+	--sl-color-text: var(--sl-color-gray-2);
+	--sl-color-text-accent: var(--sl-color-accent-high);
+	--sl-color-text-invert: var(--ef-ink-violet);
+	--sl-color-bg: var(--sl-color-black);
+	--sl-color-bg-nav: var(--ef-ink);
+	--sl-color-bg-sidebar: #0f172a;
+	--sl-color-bg-inline-code: #1e293b;
+	--sl-color-bg-accent: var(--sl-color-accent-high);
+	--sl-color-hairline-light: var(--sl-color-gray-5);
+	--sl-color-hairline: var(--sl-color-gray-6);
+	--sl-color-hairline-shade: var(--sl-color-gray-5);
+	--ef-surface: #111a2e;
+}
+
+/* The light theme. The search window is inside the header, but belongs to the page. */
+:root[data-theme='light'],
+:root[data-theme='light'] .page > header dialog {
+	--sl-color-white: #0f172a;
+	--sl-color-gray-1: #1e293b;
+	--sl-color-gray-2: #334155;
+	--sl-color-gray-3: #475569;
+	--sl-color-gray-4: #64748b;
+	--sl-color-gray-5: #cbd5e1;
+	--sl-color-gray-6: #e2e8f0;
+	--sl-color-gray-7: #f8fafc;
+	--sl-color-black: #ffffff;
+	--sl-color-accent-low: #e4e2fd;
+	--sl-color-accent: #4f46e5;
+	--sl-color-accent-high: #312e81;
+	--sl-color-text: var(--sl-color-gray-2);
+	--sl-color-text-accent: var(--sl-color-accent);
+	--sl-color-text-invert: #ffffff;
+	--sl-color-bg: var(--sl-color-black);
+	--sl-color-bg-nav: #ffffff;
+	--sl-color-bg-sidebar: var(--sl-color-gray-7);
+	--sl-color-bg-inline-code: #ede9fe;
+	--sl-color-bg-accent: var(--sl-color-accent);
+	--sl-color-hairline-light: var(--sl-color-gray-6);
+	--sl-color-hairline: var(--sl-color-gray-6);
+	--sl-color-hairline-shade: var(--sl-color-gray-6);
+	--ef-surface: #ffffff;
+}
+
+.page > header {
+	color: var(--sl-color-text);
+	background: linear-gradient(90deg, var(--ef-ink), var(--ef-ink-violet));
+	border-bottom-color: rgba(124, 58, 237, 0.35);
+}
+
+/* Starlight's headings are large for reference pages. */
+.sl-markdown-content {
+	--sl-text-h2: var(--sl-text-2xl);
+	--sl-text-h3: var(--sl-text-xl);
+	--sl-text-h4: var(--sl-text-lg);
+}
+.content-panel h1 {
+	font-size: var(--sl-text-4xl);
+	letter-spacing: -0.02em;
+	overflow-wrap: anywhere;
+}

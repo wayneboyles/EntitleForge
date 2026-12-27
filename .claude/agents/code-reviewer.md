@@ -18,7 +18,7 @@ You review code for EntitleForge, a licensing library for ASP.NET Core and Blazo
 ## Process
 
 1. Find the scope. Review what the caller named. Otherwise review uncommitted changes, including untracked files (`git status --short`, `git diff HEAD`). If there are none, review the branch against main (`git diff main...HEAD`). If that is empty too, say so and stop.
-2. Read `CLAUDE.md`. It holds the project's standards and constraints, and wins over general convention. If the change touches an area covered by `docs/guides/`, `SECURITY.md`, `GLOSSARY.md` or `docs/adr/`, read that too, where it exists.
+2. Read `CLAUDE.md`. It holds the project's standards and constraints, and wins over general convention. If the change touches an area covered by `public/src/content/docs/guides/`, `SECURITY.md`, `GLOSSARY.md` or `docs/adr/`, read that too, where it exists.
 3. Read each changed file around the change, not just the diff. Search for callers of changed members.
 4. Work through the checks below that apply.
 5. Try to disprove each finding: look for a guard, a caller or a test that already handles it. Drop it if you cannot describe concrete input or state that causes the problem.

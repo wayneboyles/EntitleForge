@@ -22,6 +22,10 @@ dotnet run --project src/EntitleForge.Admin -- --reset-admin <user>   # create/r
 bash scripts/test-linux.sh debian:12 artifacts/linux-0.0.1 artifacts/linux   # install, update, remove in a container; first: pack-linux.ps1 -Version 0.0.1
 bash scripts/test-docker.sh 0.6.0                 # the image from pack-docker.ps1, with compose.yaml
 
+npm --prefix public ci                            # the website's packages; needs Node
+npm --prefix public run dev                       # the website, on http://localhost:4321
+npm --prefix public run build                     # into public/dist; also checks types and every link
+
 dotnet tool restore                               # dotnet-ef and docfx, from dotnet-tools.json
 dotnet ef migrations add <Name> --project src/EntitleForge.Admin --output-dir Data/Migrations
 dotnet ef migrations has-pending-model-changes --project src/EntitleForge.Admin
@@ -29,7 +33,7 @@ dotnet ef migrations has-pending-model-changes --project src/EntitleForge.Admin
 
 - Tests (xUnit v3) are in `tests/`: `EntitleForge.Tests`, `EntitleForge.AspNetCore.Tests` and `EntitleForge.Admin.Tests`. Their shared settings and packages are in `tests/Directory.Build.props`, shared helpers in `tests/Shared`. EntitleForge.Admin is only partly covered (local requests, proxies and sign-in emails), and there is no lint configuration.
 - Expected values in tests about shipped formats (`KeyFormatCompatibilityTests` and the "0.5.1" tests) must not be updated to make a test pass: a failure means shipped apps or issued keys would break.
-- `EntitleForge Public.slnx` is an empty placeholder. Code refers to an `EntitleForge.Public` website that is not in the repository.
+- `EntitleForge Public.slnx` is an empty placeholder. The website is `public/`, see below; the `EntitleForge.Public` that some code mentions was its predecessor.
 - Admin state (`licenses.db`, `dp-keys/`, `mail-outbox/`) goes to `Admin:DataPath`, which `appsettings.json` sets to `/Data` (`C:\Data` when run from the C: drive). Set `Admin__DataPath` to use a throwaway folder. `dotnet ef` runs `Program.cs` too, so it also creates that folder.
 - Migrations are applied automatically at startup. With no users, create the first Administrator at `/Account/Setup`, with the code in `entitleforge-setup.txt` in the data folder (`SetupCode`). Each start makes a new code; never log it.
 - Target framework, version and package metadata are shared in `src/common.props`. Projects other than the web apps generate XML docs, so undocumented public members give CS1591 warnings.
@@ -49,6 +53,15 @@ dotnet ef migrations has-pending-model-changes --project src/EntitleForge.Admin
 3. `LicenseIssuer` signs a `LicenseData` through `LicenseKeyCodec`. With `CustomerRegistersMachine`, the key stays empty until a machine is registered in the portal.
 4. In the app, `LicenseValidator` checks a key statelessly. `LicenseService` (singleton) adds the stateful rules: sealed on-disk store, clock rollback detection, online verdicts and grace period. `LicenseMonitor` re-checks on a timer.
 5. If the product has online checks on, the app calls the anonymous `POST /api/v1/licenses/check`. The answer is signed with the product's key and carries the request's nonce. Any failure or unverifiable answer counts as "no answer", so the grace period applies. Without online checks, revoking a license does not disable an installed key.
+
+### Website
+
+`public/` is www.entitleforge.com: the overview page and all documentation, built with Astro and Starlight into plain files. `public/README.md` explains it.
+
+- `scripts/generate.mjs` makes the API reference (XML comments in `src/`, through DocFX), the server guide (`deployment/README.md`) and the changelog. Edit those sources, never the generated pages.
+- When library behaviour changes, update the guides in `public/src/content/docs/` too. Their `xref:` links name types and members, so renaming one breaks the build until the guide is updated.
+- `docs/guides` and `docs/examples` only hold "moved" pages that READMEs of published NuGet packages link to. Don't remove them.
+- Its Astro assets folder is `public/static`, because `public/public` would be confusing.
 
 ### Compatibility constraints
 

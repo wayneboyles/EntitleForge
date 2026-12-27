@@ -92,7 +92,7 @@ using EntitleForge.Hosting;
 builder.Services.AddLicensing(ProductLicense.Product, builder.Configuration);
 ```
 
-The [getting started guide](docs/guides/getting-started.md) covers each step in more detail.
+The [getting started guide](public/src/content/docs/guides/getting-started.md) covers each step in more detail.
 
 ## Examples
 
@@ -136,7 +136,7 @@ Without the feature, the caller gets a 403:
 ```
 
 > [!IMPORTANT]
-> `[RequiresFeature]` only works with `LicensedRouter` in your `Routes.razor`. Blazor's own router ignores it. See the [Blazor router example](docs/examples/blazor-router.md).
+> `[RequiresFeature]` only works with `LicensedRouter` in your `Routes.razor`. Blazor's own router ignores it. See the [Blazor router example](public/src/content/docs/examples/blazor-router.md).
 
 ### Check in a service
 
@@ -158,7 +158,7 @@ if (!result.IsValid)
 }
 ```
 
-A valid key takes effect at once, without a restart. The [license page example](docs/examples/license-page.md) is a complete Blazor page to copy.
+A valid key takes effect at once, without a restart. The [license page example](public/src/content/docs/examples/license-page.md) is a complete Blazor page to copy.
 
 ### Issue a license from your web store
 
@@ -179,7 +179,7 @@ curl -X POST https://licensing.example.com/api/v1/licenses \
 
 The response includes the signed `key`. Retries are safe: the same `externalReference` returns the license that was already issued.
 
-More examples: [minimal API](docs/examples/minimal-api.md), [worker service](docs/examples/worker-service.md) and [testing](docs/examples/testing.md).
+More examples: [minimal API](public/src/content/docs/examples/minimal-api.md), [worker service](public/src/content/docs/examples/worker-service.md) and [testing](public/src/content/docs/examples/testing.md).
 
 ## Screenshots
 
@@ -206,11 +206,11 @@ EntitleForge runs as a Windows Service, from a `.deb` or `.rpm` package on Linux
 
 | Topic | |
 | --- | --- |
-| Basics | [Getting started](docs/guides/getting-started.md) · [How licensing works](docs/guides/how-it-works.md) · [Gate features](docs/guides/gate-features.md) |
-| Reference | [Configuration](docs/guides/configuration.md) · [ProductLicense.cs](docs/guides/product-license-file.md) · [License statuses](docs/guides/license-statuses.md) |
-| Going further | [Online checks](docs/guides/online-checks.md) · [Storage and machine IDs](docs/guides/storage-and-machine-ids.md) |
+| Basics | [Getting started](public/src/content/docs/guides/getting-started.md) · [How licensing works](public/src/content/docs/guides/how-it-works.md) · [Gate features](public/src/content/docs/guides/gate-features.md) |
+| Reference | [Configuration](public/src/content/docs/guides/configuration.md) · [ProductLicense.cs](public/src/content/docs/guides/product-license-file.md) · [License statuses](public/src/content/docs/guides/license-statuses.md) |
+| Going further | [Online checks](public/src/content/docs/guides/online-checks.md) · [Storage and machine IDs](public/src/content/docs/guides/storage-and-machine-ids.md) |
 
-To browse the docs as a website with the API reference, see [docs/README.md](docs/README.md).
+The website in [`public`](public/README.md) holds all of this, with search and the API reference.
 
 ## Build and test
 
@@ -225,7 +225,7 @@ Found a bug or have an idea? [Open an issue](https://github.com/wayneboyles/Enti
 
 **Please don't report vulnerabilities in public issues.** [SECURITY.md](SECURITY.md) explains how to report one privately.
 
-Like any licensing library, EntitleForge can't stop someone from modifying an app on a computer they control. See [What it can't prevent](docs/guides/how-it-works.md#what-it-cant-prevent).
+Like any licensing library, EntitleForge can't stop someone from modifying an app on a computer they control. See [What it can't prevent](public/src/content/docs/guides/how-it-works.md#what-it-cant-prevent).
 
 ## License
 

@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 270" width="720" height="270" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" text-anchor="middle">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 10 5 0 10z" fill="#8b7cf6"/>
+    </marker>
+  </defs>
+  <g fill="none" stroke="#8b7cf6" stroke-width="2" marker-end="url(#arrow)">
+    <path d="M190 74H526"/>
+    <path d="M190 100C260 100 260 190 330 190H526"/>
+    <path d="M610 112V152"/>
+    <path d="M526 220H105V114" stroke-dasharray="5 5"/>
+  </g>
+  <g fill="#7c8ba1">
+    <text x="358" y="64">license key</text>
+    <text x="412" y="180">ProductLicense.cs</text>
+    <text x="316" y="243">online check, optional</text>
+    <text x="600" y="137" text-anchor="end">enters the key</text>
+  </g>
+  <g fill="#4f46e5">
+    <rect x="20" y="44" width="170" height="68" rx="10"/>
+    <rect x="530" y="44" width="170" height="68" rx="10"/>
+    <rect x="530" y="156" width="170" height="84" rx="10" fill="#7c3aed"/>
+  </g>
+  <g fill="#fff" font-weight="600">
+    <text x="105" y="74">EntitleForge</text>
+    <text x="105" y="95" font-weight="400" font-size="12.5">holds the private key</text>
+    <text x="615" y="83">Customer</text>
+    <text x="615" y="195">Your app</text>
+    <text x="615" y="216" font-weight="400" font-size="12.5">holds the public key</text>
+  </g>
+</svg>

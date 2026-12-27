@@ -21,7 +21,7 @@ This is a single-context repo:
 └── src/
 ```
 
-`docs/` is also the docfx site source. `docs/docfx.json` excludes `adr/` and `agents/` so they are not published there.
+The website's pages are in `public/src/content/docs/`, not here. Nothing in `docs/` is published.
 
 ## Use the glossary's vocabulary
 

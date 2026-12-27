@@ -1,0 +1,11 @@
+# Built by Astro
+/dist/
+/.astro/
+
+# Made by scripts/generate.mjs
+/.generated/
+/static/favicon.svg
+/src/content/docs/api/*
+!/src/content/docs/api/index.md
+/src/content/docs/server.md
+/src/content/docs/changelog.md

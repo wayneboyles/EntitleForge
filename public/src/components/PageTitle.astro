@@ -1,0 +1,8 @@
+---
+import Default from '@astrojs/starlight/components/PageTitle.astro';
+
+// The overview page has a heading of its own.
+const isOverview = Astro.url.pathname === '/';
+---
+
+{!isOverview && <Default />}
