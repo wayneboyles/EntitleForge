@@ -138,7 +138,7 @@ jobs:
         run: |
           ./scripts/publish-admin.ps1 -Runtime linux-x64, linux-arm64 -ExpectedVersion $env:VERSION
           ./scripts/pack-linux.ps1 -ExpectedVersion $env:VERSION
-          ./scripts/pack-linux.ps1 -Version $env:OLD_VERSION
+          ./scripts/pack-linux.ps1 -ExpectedVersion $env:OLD_VERSION
 
       # Both images get the same tags, so each is saved before the next one is built.
       - name: Build the Docker images
