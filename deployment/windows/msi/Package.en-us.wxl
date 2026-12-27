@@ -1,5 +1,8 @@
 <!-- Replaces texts of the standard setup screens. -->
 <WixLocalization Culture="en-US" xmlns="http://wixtoolset.org/schemas/v4/wxl">
-  <String Id="FatalErrorDescription1" Overridable="no"
-          Value="Setup stopped and undid its changes. To see why, open Event Viewer, Windows Logs, Application, and look for the source EntitleForge or MsiInstaller." />
+	<String Id="FatalErrorDescription1" Overridable="no" Value="Setup stopped and undid its changes. To see why, open Event Viewer, Windows Logs, Application, and look for the source EntitleForge or MsiInstaller." />
+
+	<String Id="ProductName" Overridable="no" Value="EntitleForge" />
+	<String Id="Manufacturer" Overridable="no" Value="Wayne Boyles" />
+	
 </WixLocalization>
