@@ -1,3 +1,4 @@
+@using EntitleForge.Admin.Utils
 @inherits LayoutComponentBase
 
 <a href="#content" class="visually-hidden-focusable skip-link">Skip to main content</a>
@@ -73,9 +74,46 @@
     <div class="page-wrapper">
         <main id="content" class="d-flex flex-column flex-fill">
             <div class="container-xl pb-5">
+                @* Only for those who can update the server. *@
+                <AuthorizeView Policy="@Policies.ManageUsers" Context="auth">
+                    <UpdateNotice />
+                </AuthorizeView>
                 @Body
             </div>
         </main>
+        
+        <footer class="footer footer-transparent d-print-none">
+            <div class="container-xl">
+                <div class="row text-center align-items-center flex-row-reverse">
+                    <div class="col-lg-auto ms-lg-auto">
+                        <nav aria-label="Footer">
+                            <ul class="list-inline list-inline-dots mb-0">
+                                <li class="list-inline-item">
+                                  <a href="https://docs.tabler.io" target="_blank" class="link-secondary" rel="noopener"> Documentation </a>
+                                </li>
+                                <li class="list-inline-item">
+                                  <a href="https://github.com/wayneboyles/EntitleForge/blob/main/LICENSE" target="_blank" class="link-secondary">License</a>
+                                </li>
+                                <li class="list-inline-item">
+                                  <a href="https://github.com/wayneboyles/EntitleForge" target="_blank" class="link-secondary" rel="noopener"> Source code </a>
+                                </li>
+                            </ul>
+                        </nav>
+                    </div>
+                    <div class="col-12 col-lg-auto mt-3 mt-lg-0">
+                        <ul class="list-inline list-inline-dots mb-0">
+                            <li class="list-inline-item">
+                                Copyright &copy; @DateTime.Now.Year
+                                <a href="" class="link-secondary">EntitleForge</a>. All rights reserved.
+                            </li>
+                            <li class="list-inline-item">
+                                <a href="https://github.com/wayneboyles/EntitleForge/blob/main/CHANGELOG.md" target="_blank" class="link-secondary" rel="noopener">v@(AppVersion.Current)</a>
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </footer>
     </div>
 </div>
 

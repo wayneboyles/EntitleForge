@@ -6,6 +6,7 @@ using EntitleForge.Admin.Email;
 using EntitleForge.Admin.Identity;
 using EntitleForge.Admin.Portal;
 using EntitleForge.Admin.Services;
+using EntitleForge.Admin.Updates;
 using EntitleForge.Admin.Utils;
 
 using Microsoft.AspNetCore.DataProtection;
@@ -77,6 +78,7 @@ builder.Services.AddAdminIdentity();
 builder.Services.AddSingleton(s => new SetupCode(dataDir, s.GetRequiredService<ILogger<SetupCode>>()));
 builder.Services.AddLicenseApi(builder.Configuration);
 builder.Services.AddCustomerPortal(builder.Configuration, dataDir, builder.Environment.ContentRootPath);
+builder.Services.AddUpdateChecker(builder.Configuration);
 builder.Services.AddOpenApi();
 builder.Services.AddHealthChecks();
 builder.Services.AddRazorComponents().AddInteractiveServerComponents();
