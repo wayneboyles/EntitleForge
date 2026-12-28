@@ -1,0 +1,6 @@
+@* Plain HTML forms inside the normal layout: these pages renew the sign-in cookie, which needs a real HTTP response. *@
+@attribute [ExcludeFromInteractiveRouting]
+@attribute [Authorize]
+
+@using System.ComponentModel.DataAnnotations
+@using Microsoft.AspNetCore.Identity

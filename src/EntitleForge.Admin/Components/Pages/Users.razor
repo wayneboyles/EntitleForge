@@ -33,6 +33,7 @@
                                 <div>
                                     <div class="fw-bold">@u.UserName @if (u.Id == _myId) { <span class="badge bg-blue-lt ms-1">you</span> }</div>
                                     @if (u.DisplayName is not null) { <div class="text-secondary small">@u.DisplayName</div> }
+                                    @if (u.Email is not null) { <div class="text-secondary small">@u.Email</div> }
                                 </div>
                             </div>
                         </td>
@@ -41,6 +42,7 @@
                             @if (u.IsDisabled) { <span class="status status-secondary"><span class="status-dot"></span> Disabled</span> }
                             else if (u.LockedOutUntil is { } until) { <span class="status status-yellow" title="Too many failed sign-ins"><span class="status-dot"></span> Locked until @until.ToLocalTime().ToString("HH:mm")</span> }
                             else { <span class="status status-green"><span class="status-dot"></span> Enabled</span> }
+                            @if (u.TwoFactorEnabled) { <span class="badge bg-green-lt ms-1" title="Signs in with a code from an app too">2FA</span> }
                         </td>
                         <td class="text-secondary">@(u.LastSignInUtc?.ToLocalTime().ToString("yyyy-MM-dd HH:mm") ?? "never")</td>
                         <td class="text-secondary">@u.CreatedUtc.ToLocalTime().ToString("yyyy-MM-dd")</td>
@@ -88,6 +90,7 @@
                 @if (ed.LockedOutUntil is not null) { <button class="btn" @onclick="UnlockAsync"><Icon Name="lock-open" /> Unlock now</button> }
                 @if (ed.Id != _myId)
                 {
+                    @if (ed.TwoFactorEnabled) { <button class="btn" @onclick="TurnOffTwoFactorAsync"><Icon Name="shield-lock" /> Turn off two-factor</button> }
                     @if (ed.IsDisabled) { <button class="btn" @onclick="() => SetDisabledAsync(false)"><Icon Name="user-check" /> Enable</button> }
                     else { <button class="btn" @onclick="() => SetDisabledAsync(true)"><Icon Name="user-off" /> Disable</button> }
                     @if (_confirmDelete)
@@ -99,7 +102,8 @@
                 }
                 else { <span class="text-secondary small">You can't disable or delete your own account.</span> }
             </div>
-            <small class="form-hint">Disabling keeps the account (and its name on licenses it issued) but blocks sign-in. Prefer it to deleting.</small>
+            <small class="form-hint">Disabling keeps the account (and its name on licenses it issued) but blocks sign-in. Prefer it to deleting.
+                @if (ed.TwoFactorEnabled && ed.Id != _myId) { <text>Only turn off two-factor authentication when you are sure who is asking: their password is then enough to sign in.</text> }</small>
         </div>
     </div>
 }
@@ -202,6 +206,12 @@
     {
         await UserAdmin.UnlockAsync(_editing!.Id);
         return $"Unlocked {_editing.UserName}.";
+    });
+
+    private Task TurnOffTwoFactorAsync() => RunAsync(async () =>
+    {
+        await UserAdmin.TurnOffTwoFactorAsync(_editing!.Id);
+        return $"Turned off two-factor authentication for {_editing.UserName}.";
     });
 
     private Task SetDisabledAsync(bool disabled) => RunAsync(async () =>

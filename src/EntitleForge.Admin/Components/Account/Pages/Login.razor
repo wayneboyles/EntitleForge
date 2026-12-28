@@ -66,11 +66,16 @@
         {
             if (await Users.FindByNameAsync(name) is { } user)
             {
-                user.LastSignInUtc = DateTime.UtcNow;
-                await Users.UpdateAsync(user);
+                await Users.RecordSignInAsync(user);
             }
             Logger.LogInformation("{User} signed in", name);
             Nav.NavigateTo(Account.ReturnUrl.Safe(ReturnUrl));
+            return;
+        }
+
+        if (result.RequiresTwoFactor)
+        {
+            Nav.NavigateTo($"Account/Login/Code?returnUrl={Uri.EscapeDataString(Account.ReturnUrl.Safe(ReturnUrl))}");
             return;
         }
 
