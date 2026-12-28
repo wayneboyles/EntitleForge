@@ -9,6 +9,11 @@
 		<MajorUpgrade Schedule="afterInstallInitialize" DowngradeErrorMessage="A newer version of EntitleForge is already installed." />
 		<MediaTemplate EmbedCab="yes" CompressionLevel="high" />
 
+		<!-- Restart Manager could stop the service before ServiceControl does. A failed update would then leave it stopped, because
+         undoing an update only restarts a service that the installer stopped itself. An update also runs the old version's package,
+         so this has to stay in every version. -->
+		<Property Id="MSIRESTARTMANAGERCONTROL" Value="Disable" />
+
 		<Icon Id="AppIcon" SourceFile="EntitleForge.ico" />
 		
 		<Property Id="ARPPRODUCTICON" Value="AppIcon" />

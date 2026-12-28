@@ -8,9 +8,9 @@ They share one version number.
 
 ## [Unreleased]
 
-## [0.7.0] - Unreleased
+## [0.7.1] - Unreleased
 
-The first version of the server with installers: those listed under 0.6.0 were not released.
+The first version of the server with installers: those listed under 0.6.0 were not released, and there is no 0.7.0.
 
 ### Added
 
