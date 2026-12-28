@@ -14,7 +14,7 @@
   
   <!-- Version -->
   <PropertyGroup>
-    <Version>0.7.0</Version>
+    <Version>0.7.1</Version>
     <!-- Without a prerelease suffix such as "-beta.1", which assembly versions don't allow. -->
     <AssemblyVersion>$(Version.Split('-')[0])</AssemblyVersion>
     <FileVersion>$(AssemblyVersion)</FileVersion>

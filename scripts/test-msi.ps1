@@ -44,6 +44,8 @@ $data = Join-Path $env:ProgramData 'EntitleForge'
 $command = Join-Path $app 'bin\entitleforge.cmd'
 $shortcuts = Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\EntitleForge'
 $settings = Join-Path $app 'appsettings.Production.json'
+# A comment, which the app skips, so the test doesn't depend on which settings the file has.
+$settingsMark = '// Changed by test-msi.ps1'
 $address = 'http://localhost:7080'
 $password = 'Test-Only-Password-1234'
 $script:failed = 0
@@ -116,7 +118,7 @@ function Test-Running {
 function Test-Kept {
     Test-That 'the key ring still opens (the old cookie works)' { (Get-SignedInStatus) -eq 200 }
     Test-That 'no new key was made' { @(Get-ChildItem (Join-Path $data 'dp-keys')).Count -eq 1 }
-    Test-That 'changed settings are kept' { [IO.File]::ReadAllText($settings).Contains('changed@localhost') }
+    Test-That 'changed settings are kept' { [IO.File]::ReadAllText($settings).StartsWith($settingsMark) }
 }
 
 $principal = [Security.Principal.WindowsPrincipal] [Security.Principal.WindowsIdentity]::GetCurrent()
@@ -178,7 +180,7 @@ $page.InputFields | Where-Object { $_.PSObject.Properties['type'] -and $_.type -
 Invoke-WebRequest "$address/Account/Login" -Method Post -Body $form -WebSession $session -UseBasicParsing | Out-Null
 $script:session = $session
 Test-That 'signing in works' { (Get-SignedInStatus) -eq 200 }
-[IO.File]::WriteAllText($settings, [IO.File]::ReadAllText($settings).Replace('licensing@localhost', 'changed@localhost'))
+[IO.File]::WriteAllText($settings, "$settingsMark`r`n" + [IO.File]::ReadAllText($settings))
 
 $oldVersion = Get-InstalledVersion
 $brokenMsi = Join-Path $LogFolder 'broken.msi'
