@@ -8,7 +8,19 @@ They share one version number.
 
 ## [Unreleased]
 
-## [0.7.1] - Unreleased
+## [0.8.0] - Unreleased
+
+### Added
+
+- **Server:** a profile page, where users change their display name, email address and password.
+- **Server:** two-factor authentication with an authenticator app, and recovery codes. Each user turns it on under *Profile*. An Administrator can
+  turn it off for someone who lost their phone, and `reset-admin` turns it off too.
+
+### Fixed
+
+- **Server:** the menu under the user name didn't open, and neither did the navigation on phones.
+
+## [0.7.1] - 2026-12-28
 
 The first version of the server with installers: those listed under 0.6.0 were not released, and there is no 0.7.0.
 

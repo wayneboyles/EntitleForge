@@ -1,0 +1,106 @@
+@page "/Account/Profile"
+@inject UserManager<AdminUser> Users
+@inject SignInManager<AdminUser> SignIn
+@inject NavigationManager Nav
+
+<ProfileShell Title="Details" Message="@(_error ?? (Saved ? "Your details were saved." : null))" IsError="@(_error is not null)">
+    @if (_user is not null)
+    {
+        <EditForm Model="Input!" method="post" OnValidSubmit="SaveAsync" FormName="profile">
+            <DataAnnotationsValidator />
+            <div class="card-body">
+                <h2 class="mb-4">Details</h2>
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label class="form-label" for="display">Display name</label>
+                        <InputText id="display" class="form-control" @bind-Value="Input!.DisplayName" autocomplete="name" />
+                        <small class="form-hint">Shown in the menu instead of your user name.</small>
+                        <ValidationMessage For="() => Input!.DisplayName" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="email">Email address</label>
+                        <InputText id="email" type="email" class="form-control" @bind-Value="Input!.Email" autocomplete="email" />
+                        <small class="form-hint">So Administrators can reach you. EntitleForge doesn't send email to it.</small>
+                        <ValidationMessage For="() => Input!.Email" />
+                    </div>
+                </div>
+                <div class="datagrid mt-4">
+                    <div class="datagrid-item">
+                        <div class="datagrid-title">User name</div>
+                        <div class="datagrid-content">@_user.UserName</div>
+                    </div>
+                    <div class="datagrid-item">
+                        <div class="datagrid-title">Role</div>
+                        <div class="datagrid-content">@string.Join(", ", Roles.All.Where(HttpContext.User.IsInRole))</div>
+                    </div>
+                    <div class="datagrid-item">
+                        <div class="datagrid-title">Last sign-in</div>
+                        <div class="datagrid-content">@(_user.LastSignInUtc?.ToLocalTime().ToString("yyyy-MM-dd HH:mm") ?? "never")</div>
+                    </div>
+                    <div class="datagrid-item">
+                        <div class="datagrid-title">Account created</div>
+                        <div class="datagrid-content">@_user.CreatedUtc.ToLocalTime().ToString("yyyy-MM-dd")</div>
+                    </div>
+                </div>
+                <small class="form-hint mt-2">Your user name can't be changed, because licenses record who issued them. Ask an Administrator to change your role.</small>
+            </div>
+            <div class="card-footer text-end">
+                <button class="btn btn-primary" type="submit">Save</button>
+            </div>
+        </EditForm>
+    }
+</ProfileShell>
+
+@code {
+    [CascadingParameter] private HttpContext HttpContext { get; set; } = default!;
+    [SupplyParameterFromForm] private InputModel? Input { get; set; }
+    [SupplyParameterFromQuery] private bool Saved { get; set; }
+
+    private AdminUser? _user;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _user = await Users.GetUserAsync(HttpContext.User);
+        if (_user is null)
+        {
+            _error = "Your account no longer exists.";
+        }
+
+        Input ??= new() { DisplayName = _user?.DisplayName, Email = _user?.Email };
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_user is null)
+        {
+            return;
+        }
+
+        // Not SetEmailAsync, which signs the user out everywhere else. The address isn't used to sign in or to reset a password.
+        _user.DisplayName = string.IsNullOrWhiteSpace(Input!.DisplayName) ? null : Input.DisplayName.Trim();
+        _user.Email = string.IsNullOrWhiteSpace(Input.Email) ? null : Input.Email.Trim();
+        _user.EmailConfirmed = false;
+        var result = await Users.UpdateAsync(_user);
+        if (!result.Succeeded)
+        {
+            _error = result.Describe();
+            return;
+        }
+
+        await SignIn.RefreshSignInAsync(_user); // the cookie holds the name the menu shows
+        Nav.NavigateTo("Account/Profile?saved=true");
+    }
+
+    private sealed class InputModel
+    {
+        /// <summary>
+        /// The friendly name, or empty for none.
+        /// </summary>
+        [MaxLength(100, ErrorMessage = "Use at most 100 characters.")] public string? DisplayName { get; set; }
+        /// <summary>
+        /// The email address, or empty for none.
+        /// </summary>
+        [EmailAddress(ErrorMessage = "Enter a valid email address."), MaxLength(256, ErrorMessage = "Use at most 256 characters.")] public string? Email { get; set; }
+    }
+}

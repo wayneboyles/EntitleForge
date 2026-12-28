@@ -80,9 +80,8 @@
             return;
         }
         var user = await Users.FindByNameAsync(Input!.UserName.Trim());
-        user!.LastSignInUtc = DateTime.UtcNow;
-        await Users.UpdateAsync(user);
-        await SignIn.SignInAsync(user, isPersistent: false);
+        await Users.RecordSignInAsync(user!);
+        await SignIn.SignInAsync(user!, isPersistent: false);
         Nav.NavigateTo("dashboard");
     }
 

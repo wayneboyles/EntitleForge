@@ -1,0 +1,238 @@
+@page "/Account/TwoFactor"
+@inject UserManager<AdminUser> Users
+@inject SignInManager<AdminUser> SignIn
+@inject ILogger<TwoFactorPage> Logger
+
+<ProfileShell Title="Two-factor authentication" Message="@_message" IsError="@_isError">
+    @if (_user is null)
+    {
+        <div class="card-body text-secondary">Your account no longer exists.</div>
+    }
+    else
+    {
+        <div class="card-body">
+            <h2 class="mb-1">
+                Two-factor authentication
+                @if (_user.TwoFactorEnabled) { <span class="badge bg-green-lt ms-1">On</span> }
+                else { <span class="badge bg-secondary-lt ms-1">Off</span> }
+            </h2>
+            <p class="text-secondary">Signing in then takes your password and a code from an app on your phone, so a stolen password isn't enough.</p>
+
+            @if (_newCodes is not null)
+            {
+                <h3 class="card-title mt-4">Save your recovery codes</h3>
+                <p>Without your phone, each code signs you in once. Keep them in a password manager or print them. <strong>They aren't shown again.</strong></p>
+                <pre class="code-box mb-3" aria-label="Recovery codes">@string.Join('\n', _newCodes)</pre>
+                <a class="btn btn-primary" href="Account/TwoFactor">I have saved them</a>
+            }
+            else if (_user.TwoFactorEnabled)
+            {
+                @if (_codesLeft <= 3)
+                {
+                    <div class="alert alert-warning" role="alert">
+                        <div class="alert-icon"><Icon Name="alert-triangle" Class="alert-icon" /></div>
+                        <div>@(_codesLeft == 0 ? "You have no recovery codes left." : $"You have only {_codesLeft} recovery {(_codesLeft == 1 ? "code" : "codes")} left.") Make new ones, or you can't sign in when you lose your phone.</div>
+                    </div>
+                }
+
+                <h3 class="card-title mt-4">New recovery codes</h3>
+                <p class="text-secondary">You have @_codesLeft of @CodeCount left. New codes replace the old ones.</p>
+                <EditForm Model="Renew!" method="post" OnValidSubmit="RenewCodesAsync" FormName="renew-codes">
+                    <DataAnnotationsValidator />
+                    <label class="form-label" for="renew-password">Your password</label>
+                    <div class="row g-2">
+                        <div class="col-sm-6"><InputText id="renew-password" type="password" class="form-control" @bind-Value="Renew!.Password" autocomplete="current-password" /></div>
+                        <div class="col-auto"><button class="btn" type="submit"><Icon Name="refresh" /> Make new codes</button></div>
+                    </div>
+                    <ValidationMessage For="() => Renew!.Password" />
+                </EditForm>
+
+                <h3 class="card-title mt-4">Turn off</h3>
+                <p class="text-secondary">Your password alone is then enough to sign in. To use another phone, turn it off and set it up again.</p>
+                <EditForm Model="Off!" method="post" OnValidSubmit="TurnOffAsync" FormName="turn-off">
+                    <DataAnnotationsValidator />
+                    <label class="form-label" for="off-password">Your password</label>
+                    <div class="row g-2">
+                        <div class="col-sm-6"><InputText id="off-password" type="password" class="form-control" @bind-Value="Off!.Password" autocomplete="current-password" /></div>
+                        <div class="col-auto"><button class="btn btn-outline-danger" type="submit">Turn off</button></div>
+                    </div>
+                    <ValidationMessage For="() => Off!.Password" />
+                </EditForm>
+            }
+            else if (_key is not null)
+            {
+                var qr = TwoFactorCodes.CreateQrCode(_user.UserName!, _key);
+                <ol class="ps-3 mb-0">
+                    <li class="mb-3">
+                        Install an authenticator app, such as Microsoft Authenticator, Google Authenticator or the one in your password manager.
+                    </li>
+                    <li class="mb-3">
+                        Scan this code with it:
+                        <svg class="qr-code my-2" viewBox="0 0 @qr.Size @qr.Size" role="img" aria-label="QR code for your authenticator app" shape-rendering="crispEdges"><path d="@qr.Path" fill="#000" /></svg>
+                        <span class="text-secondary">Can't scan it? Enter this key instead:</span>
+                        <div class="key-box user-select-all">@TwoFactorCodes.Group(_key)</div>
+                    </li>
+                    <li>
+                        Enter the 6-digit code that the app shows:
+                        <EditForm Model="Confirm!" method="post" OnValidSubmit="ConfirmAsync" FormName="confirm" class="mt-2">
+                            <DataAnnotationsValidator />
+                            <div class="row g-2">
+                                <div class="col-sm-4"><InputText class="form-control" @bind-Value="Confirm!.Code" aria-label="Code" inputmode="numeric" autocomplete="one-time-code" placeholder="123 456" /></div>
+                                <div class="col-auto"><button class="btn btn-primary" type="submit">Turn on</button></div>
+                            </div>
+                            <ValidationMessage For="() => Confirm!.Code" />
+                        </EditForm>
+                    </li>
+                </ol>
+            }
+            else
+            {
+                <form method="post" @onsubmit="StartAsync" @formname="start">
+                    <AntiforgeryToken />
+                    <button class="btn btn-primary" type="submit"><Icon Name="shield-lock" /> Set up</button>
+                </form>
+            }
+        </div>
+    }
+</ProfileShell>
+
+@code {
+    private const int CodeCount = 10;
+
+    [CascadingParameter] private HttpContext HttpContext { get; set; } = default!;
+    [SupplyParameterFromForm(FormName = "confirm")] private CodeModel? Confirm { get; set; }
+    [SupplyParameterFromForm(FormName = "renew-codes")] private PasswordModel? Renew { get; set; }
+    [SupplyParameterFromForm(FormName = "turn-off")] private PasswordModel? Off { get; set; }
+
+    private AdminUser? _user;
+    private string? _message, _key;
+    private bool _isError;
+    private int _codesLeft;
+    private IReadOnlyList<string>? _newCodes;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var confirming = Confirm is not null;
+        Confirm ??= new();
+        Renew ??= new();
+        Off ??= new();
+        _user = await Users.GetUserAsync(HttpContext.User);
+        if (_user is null)
+        {
+            return;
+        }
+
+        if (_user.TwoFactorEnabled)
+        {
+            _codesLeft = await Users.CountRecoveryCodesAsync(_user);
+        }
+        else if (confirming)
+        {
+            _key = await Users.GetAuthenticatorKeyAsync(_user); // show the same QR code again after a wrong code
+        }
+    }
+
+    private async Task StartAsync()
+    {
+        // Never while it is on: this replaces the key in use.
+        if (_user is null || _user.TwoFactorEnabled || !Succeeded(await Users.ResetAuthenticatorKeyAsync(_user)))
+        {
+            return;
+        }
+
+        await SignIn.RefreshSignInAsync(_user);
+        _key = await Users.GetAuthenticatorKeyAsync(_user);
+    }
+
+    private async Task ConfirmAsync()
+    {
+        if (_user is null || _user.TwoFactorEnabled || _key is null)
+        {
+            return;
+        }
+
+        if (!await Users.VerifyTwoFactorTokenAsync(_user, Users.Options.Tokens.AuthenticatorTokenProvider, TwoFactorCodes.CleanCode(Confirm!.Code)))
+        {
+            Fail("That code is wrong or has expired. Enter the one the app shows now. If it keeps failing, check that the time on your phone is right.");
+            return;
+        }
+
+        // The codes first, so that nobody ends up with two-factor authentication on and no way back in.
+        var codes = await Users.GenerateNewTwoFactorRecoveryCodesAsync(_user, CodeCount);
+        if (codes is null || !Succeeded(await Users.SetTwoFactorEnabledAsync(_user, true)))
+        {
+            return;
+        }
+
+        await SignIn.RefreshSignInAsync(_user);
+        Logger.LogInformation("{User} turned on two-factor authentication", _user.UserName);
+        _newCodes = [.. codes];
+        _message = "Two-factor authentication is on.";
+    }
+
+    private async Task RenewCodesAsync()
+    {
+        if (_user is not { TwoFactorEnabled: true } || !await IsPasswordRightAsync(Renew!))
+        {
+            return;
+        }
+
+        _newCodes = [.. await Users.GenerateNewTwoFactorRecoveryCodesAsync(_user, CodeCount) ?? []];
+        Logger.LogInformation("{User} made new recovery codes", _user.UserName);
+        _message = "Your old recovery codes no longer work.";
+    }
+
+    private async Task TurnOffAsync()
+    {
+        if (_user is not { TwoFactorEnabled: true } || !await IsPasswordRightAsync(Off!))
+        {
+            return;
+        }
+
+        await Users.TurnOffTwoFactorAsync(_user);
+        await SignIn.RefreshSignInAsync(_user);
+        Logger.LogWarning("{User} turned off two-factor authentication", _user.UserName);
+        _message = "Two-factor authentication is off.";
+    }
+
+    // An open session alone must not be enough to weaken the account. Wrong passwords count towards the lockout.
+    private async Task<bool> IsPasswordRightAsync(PasswordModel model)
+    {
+        var result = await SignIn.CheckPasswordSignInAsync(_user!, model.Password, lockoutOnFailure: true);
+        model.Password = "";
+        if (!result.Succeeded)
+        {
+            Fail(result.IsLockedOut ? "Too many wrong passwords. Your account is locked for 15 minutes." : "That password is wrong.");
+        }
+
+        return result.Succeeded;
+    }
+
+    private bool Succeeded(IdentityResult result)
+    {
+        if (!result.Succeeded)
+        {
+            Fail(result.Describe());
+        }
+
+        return result.Succeeded;
+    }
+
+    private void Fail(string message) => (_message, _isError) = (message, true);
+
+    private sealed class CodeModel
+    {
+        /// <summary>
+        /// The code the app shows.
+        /// </summary>
+        [Required(ErrorMessage = "Enter the code from the app."), MaxLength(20)] public string Code { get; set; } = "";
+    }
+
+    private sealed class PasswordModel
+    {
+        /// <summary>
+        /// The user's current password.
+        /// </summary>
+        [Required(ErrorMessage = "Enter your password.")] public string Password { get; set; } = "";
+    }
+}

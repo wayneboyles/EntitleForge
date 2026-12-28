@@ -1,0 +1,115 @@
+@page "/Account/Login/Code"
+@attribute [AllowAnonymous]
+@inject SignInManager<AdminUser> SignIn
+@inject UserManager<AdminUser> Users
+@inject NavigationManager Nav
+@inject ILogger<LoginCode> Logger
+
+<PageTitle>Enter your code · EntitleForge</PageTitle>
+
+<h1 class="h2 text-center mb-2">@(Recovery ? "Use a recovery code" : "Enter your code")</h1>
+<p class="text-secondary text-center mb-4">
+    @(Recovery ? "Enter one of the codes you saved when you turned on two-factor authentication. Each works once." : "Open your authenticator app and enter the 6-digit code for EntitleForge.")
+</p>
+
+@if (_error is not null)
+{
+    <div class="alert alert-danger" role="alert">
+        <div class="alert-icon"><Icon Name="alert-circle" Class="alert-icon" /></div>
+        <div>@_error</div>
+    </div>
+}
+
+<EditForm Model="Input!" method="post" OnValidSubmit="SignInAsync" FormName="login-code">
+    <DataAnnotationsValidator />
+    <div class="mb-3">
+        <label class="form-label" for="code">@(Recovery ? "Recovery code" : "Code")</label>
+        <div class="input-icon">
+            <span class="input-icon-addon"><Icon Name="@(Recovery ? "key" : "shield-lock")" /></span>
+            <InputText id="code" class="form-control" @bind-Value="Input!.Code" inputmode="@(Recovery ? "text" : "numeric")"
+                       autocomplete="@(Recovery ? "off" : "one-time-code")" autofocus />
+        </div>
+        <ValidationMessage For="() => Input!.Code" />
+    </div>
+    <div class="form-footer">
+        <button class="btn btn-primary w-100" type="submit">Sign in</button>
+    </div>
+</EditForm>
+<p class="text-center small mt-3 mb-0">
+    <a href="@Link(!Recovery)">@(Recovery ? "Use the code from your app" : "Lost your phone? Use a recovery code")</a>
+</p>
+@if (Recovery)
+{
+    <p class="text-center text-secondary small mt-2 mb-0">No codes left? Ask an Administrator to turn off two-factor authentication for you.</p>
+}
+
+@code {
+    [SupplyParameterFromForm] private InputModel? Input { get; set; }
+    [SupplyParameterFromQuery] private string? ReturnUrl { get; set; }
+    [SupplyParameterFromQuery] private bool Recovery { get; set; }
+
+    private AdminUser? _user;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Input ??= new();
+        _user = await SignIn.GetTwoFactorAuthenticationUserAsync();
+        if (_user is null)
+        {
+            // Not after a right password, or that was more than five minutes ago.
+            Nav.NavigateTo($"Account/Login?returnUrl={Uri.EscapeDataString(Account.ReturnUrl.Safe(ReturnUrl))}");
+        }
+    }
+
+    private string Link(bool recovery) =>
+        $"Account/Login/Code?returnUrl={Uri.EscapeDataString(Account.ReturnUrl.Safe(ReturnUrl))}{(recovery ? "&recovery=true" : "")}";
+
+    private async Task SignInAsync()
+    {
+        if (_user is null)
+        {
+            return;
+        }
+
+        var result = Recovery ? await UseRecoveryCodeAsync(_user) : await SignIn.TwoFactorAuthenticatorSignInAsync(
+            TwoFactorCodes.CleanCode(Input!.Code), isPersistent: false, rememberClient: false);
+        if (result.Succeeded)
+        {
+            await Users.RecordSignInAsync(_user);
+            Logger.LogInformation("{User} signed in with {Method}", _user.UserName, Recovery ? "a recovery code" : "an authenticator code");
+            Nav.NavigateTo(Account.ReturnUrl.Safe(ReturnUrl));
+            return;
+        }
+
+        Logger.LogWarning("Failed second sign-in step for {User} ({Reason})", _user.UserName, result.IsLockedOut ? "locked out" : "wrong code");
+        _error = result.IsLockedOut
+            ? "This account is locked or disabled. After too many failed attempts it unlocks after 15 minutes, or an Administrator can unlock it."
+            : "That code is wrong, has expired or was already used.";
+    }
+
+    // Identity neither checks nor counts towards the lockout for recovery codes, so a disabled account could still get in.
+    private async Task<Microsoft.AspNetCore.Identity.SignInResult> UseRecoveryCodeAsync(AdminUser user)
+    {
+        if (await Users.IsLockedOutAsync(user))
+        {
+            return Microsoft.AspNetCore.Identity.SignInResult.LockedOut;
+        }
+
+        var result = await SignIn.TwoFactorRecoveryCodeSignInAsync(TwoFactorCodes.CleanRecoveryCode(Input!.Code));
+        if (!result.Succeeded)
+        {
+            await Users.AccessFailedAsync(user);
+        }
+
+        return result;
+    }
+
+    private sealed class InputModel
+    {
+        /// <summary>
+        /// The code from the app, or a recovery code.
+        /// </summary>
+        [Required(ErrorMessage = "Enter the code."), MaxLength(50)] public string Code { get; set; } = "";
+    }
+}

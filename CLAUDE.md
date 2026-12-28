@@ -86,6 +86,8 @@ Shipped apps and issued keys depend on these:
 ### Admin conventions
 
 - Account and portal pages are static SSR (`[ExcludeFromInteractiveRouting]` in their `_Imports.razor`) because setting cookies needs a real HTTP response. Use form posts there; `@onclick` will not work.
+- `Components/Account/Profile` (the user's own profile) is static SSR too, but inside `MainLayout`. So the layout must work without a circuit: no `@onclick` for anything needed there. Tabler's JavaScript isn't loaded; `UserMenu` and the phone navigation in `MainLayout` use `<details>` instead.
+- `AdminUserStore` encrypts authenticator keys and recovery codes. Its purpose `EntitleForge.UserTokens.v1` is permanent. It must never return null for a key it can't decrypt: Identity would then skip the second sign-in step.
 - Staff actions that change data call `CurrentUser.RequireAsync(Policies.X)` right before the change, even if the page or button is already gated. It returns the user name for auditing. Check policies, never role names.
 - Business services are singletons that create short-lived contexts from `IDbContextFactory<AdminDbContext>`. They report user-facing errors as `ArgumentException` (bad input) or `InvalidOperationException` (state conflict), which pages display and the API's issue endpoint maps to 400 and 409.
 - `ulong` feature masks need the `maskConverter` in `AdminDbContext`, because SQLite has no unsigned 64-bit type.

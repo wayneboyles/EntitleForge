@@ -81,7 +81,7 @@ public sealed class UserAdminService(IServiceScopeFactory scopeFactory, CurrentU
 
     /// <summary>
     /// Recovery from the command line (<c>--reset-admin &lt;name&gt;</c>): creates the account, or resets its password,
-    /// makes it an Administrator and re-enables it. Anyone who can run the tool on this machine can already read its data.
+    /// makes it an Administrator, re-enables it and turns off two-factor authentication. Anyone who can run the tool on this machine can already read its data.
     /// </summary>
     /// <param name="userName">The account to create or reset.</param>
     /// <param name="password">The new password.</param>
@@ -99,6 +99,7 @@ public sealed class UserAdminService(IServiceScopeFactory scopeFactory, CurrentU
         }
         await SetPasswordCoreAsync(users, user, password);
         await SetRoleCoreAsync(users, user, Roles.Administrator);
+        await users.TurnOffTwoFactorAsync(user);
         Check(await users.SetLockoutEndDateAsync(user, null));
         Check(await users.ResetAccessFailedCountAsync(user));
         Check(await users.UpdateSecurityStampAsync(user));
@@ -122,11 +123,11 @@ public sealed class UserAdminService(IServiceScopeFactory scopeFactory, CurrentU
                                 select new { ur.UserId, r.Name }).ToListAsync();
         var users = await db.Users.AsNoTracking().OrderBy(u => u.UserName).ToListAsync();
         return users.Select(u => new UserRow(
-            u.Id, u.UserName ?? "", u.DisplayName,
+            u.Id, u.UserName ?? "", u.DisplayName, u.Email,
             BestRole(roleByUser.Where(x => x.UserId == u.Id).Select(x => x.Name!)),
             u.IsDisabled,
             !u.IsDisabled && u.LockoutEnd > DateTimeOffset.UtcNow ? u.LockoutEnd : null,
-            u.LastSignInUtc, u.CreatedUtc)).ToList();
+            u.TwoFactorEnabled, u.LastSignInUtc, u.CreatedUtc)).ToList();
     }
 
     /// <summary>
@@ -253,6 +254,28 @@ public sealed class UserAdminService(IServiceScopeFactory scopeFactory, CurrentU
     }
 
     /// <summary>
+    /// Turns off two-factor authentication for someone who lost their phone and recovery codes. Signs out their open sessions.
+    /// </summary>
+    /// <param name="id">The user id.</param>
+    /// <returns>A task that completes when the password alone is enough to sign in.</returns>
+    /// <exception cref="UnauthorizedAccessException">The signed-in user may not manage users.</exception>
+    /// <exception cref="InvalidOperationException">It is the user's own account: the profile page asks for the password first.</exception>
+    public async Task TurnOffTwoFactorAsync(string id)
+    {
+        var actor = await current.RequireAsync(Policies.ManageUsers);
+        if (id == await current.GetIdAsync())
+        {
+            throw new InvalidOperationException("Turn off two-factor authentication for your own account on your profile page.");
+        }
+
+        await using var scope = scopeFactory.CreateAsyncScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<AdminUser>>();
+        var user = await FindAsync(users, id);
+        await users.TurnOffTwoFactorAsync(user);
+        logger.LogWarning("{Actor} turned off two-factor authentication for {User}", actor, user.UserName);
+    }
+
+    /// <summary>
     /// Deletes an account.
     /// </summary>
     /// <param name="id">The user id.</param>
@@ -356,11 +379,5 @@ public sealed class UserAdminService(IServiceScopeFactory scopeFactory, CurrentU
         return Roles.All.FirstOrDefault(set.Contains) ?? "(none)";
     }
 
-    private static void Check(IdentityResult result)
-    {
-        if (!result.Succeeded)
-        {
-            throw new ArgumentException(string.Join(" ", result.Errors.Select(e => e.Description)));
-        }
-    }
+    private static void Check(IdentityResult result) => result.ThrowIfFailed();
 }

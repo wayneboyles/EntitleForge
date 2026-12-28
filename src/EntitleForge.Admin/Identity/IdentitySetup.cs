@@ -49,6 +49,8 @@ public static class IdentitySetup
             })
             .AddRoles<IdentityRole>()
             .AddEntityFrameworkStores<AdminDbContext>()
+            .AddUserStore<AdminUserStore>()
+            .AddClaimsPrincipalFactory<AdminClaimsFactory>()
             .AddSignInManager()
             .AddDefaultTokenProviders();
 

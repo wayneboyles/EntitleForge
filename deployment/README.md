@@ -272,6 +272,18 @@ On Linux, run `sudo entitleforge reset-admin <user>`. With Docker, run
 
 On Windows, in a prompt opened with *Run as administrator*, run `entitleforge reset-admin <user>`.
 
+This sets a new password, unlocks the account and turns off its two-factor authentication.
+
+## Two-factor authentication
+
+Users turn it on for themselves: click your name, then *Profile*, *Two-factor authentication*. Signing in then takes the password and a
+code from an authenticator app. Each user gets ten recovery codes, for when the phone is lost.
+
+Someone without phone and codes needs an Administrator: *Users*, *Manage*, *Turn off two-factor*. If you are the only Administrator,
+[reset your account](#reset-an-administrator).
+
+The codes depend on the time, so the server's clock must be right.
+
 ## Back up
 
 Stop the service, copy the whole data folder, and start it again. The copy holds the signing keys, so keep it as safe as them.
@@ -301,7 +313,8 @@ docker compose start
 1. Install the app on the new server, then run `Stop-Service EntitleForge`.
 2. In the data folder, delete the files whose names start with `licenses.db`, and copy those of the old server there. Copy, don't
    move, so they get the folder's permissions. Leave `dp-keys` alone.
-3. Run `Start-Service EntitleForge` and sign in.
+3. Run `Start-Service EntitleForge` and sign in. Two-factor codes don't work here, because `dp-keys` wasn't copied:
+   [reset an Administrator](#reset-an-administrator), who can then turn it off for the others.
 4. On each product's keys tab, restore each signing key from its backup. It keeps its number, so issued licenses and shipped apps
    keep working.
 5. If email needs a password, enter the user name and password again under *Settings*, *Email*.

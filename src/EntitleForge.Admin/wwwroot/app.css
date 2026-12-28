@@ -64,3 +64,29 @@ h1:focus { outline: none; }
     font-size: .625rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
     padding: .15rem .4rem; border-radius: .3rem; color: #FBBF24; background: rgba(251, 191, 36, .12);
 }
+
+/* The navigation button on small screens. Tabler's own needs its JavaScript, which isn't loaded. */
+.nav-toggle > summary { list-style: none; }
+.nav-toggle > summary::-webkit-details-marker { display: none; }
+@media (max-width: 991.98px) {
+    /* Below the top bar, so the user menu stays where it was. */
+    .navbar-vertical:has(.nav-toggle[open]) .navbar-collapse { display: block; order: 1; flex-basis: 100%; }
+}
+
+/* The user menu. The invisible layer behind the open menu belongs to the name, so a click anywhere closes the menu. */
+.user-menu > summary { cursor: pointer; list-style: none; }
+.user-menu > summary::-webkit-details-marker { display: none; }
+.user-menu > summary:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; border-radius: var(--tblr-border-radius); }
+.user-menu[open] > summary::before { content: ""; position: fixed; inset: 0; z-index: 1; cursor: default; }
+.user-menu > .dropdown-menu { z-index: 2; --tblr-dropdown-bg: #1E1B4B; --tblr-dropdown-border-color: rgba(124, 58, 237, .4); }
+.user-menu-arrow { margin-inline-start: auto; }
+.user-menu[open] .user-menu-arrow { transform: rotate(180deg); }
+@media (min-width: 992px) {
+    .user-menu > .dropdown-menu { top: auto; bottom: 100%; width: 100%; }
+}
+@media (max-width: 991.98px) {
+    .user-menu-arrow { display: none; }
+}
+
+/* The code an authenticator app scans: always dark on white, or a camera can't read it. */
+.qr-code { display: block; width: 12rem; height: 12rem; background: #fff; border-radius: var(--tblr-border-radius); }
