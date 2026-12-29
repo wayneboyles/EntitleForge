@@ -5,7 +5,7 @@
         <thead>
             <tr>
                 @if (ShowCustomer) { <SortHeader Title="Customer" Key="customer" Sort="@Sort" Descending="Descending" Href="SortHref" /> }
-                <SortHeader Title="Product" Key="product" Sort="@Sort" Descending="Descending" Href="SortHref" />
+                @if (ShowProduct) { <SortHeader Title="Product" Key="product" Sort="@Sort" Descending="Descending" Href="SortHref" /> } else { <th>Edition</th> }
                 <th>Machine</th>
                 <SortHeader Title="Expires" Key="expires" Sort="@Sort" Descending="Descending" Href="SortHref" />
                 <SortHeader Title="Issued" Key="issued" Sort="@Sort" Descending="Descending" NewestFirst="true" Href="SortHref" />
@@ -19,7 +19,7 @@
                     @if (ShowCustomer)
                     {
                         <td class="stack-title"><a class="fw-medium" href="licenses/@l.Id">@l.Customer?.Name</a></td>
-                        <td class="stack-wide">@l.Product?.Name <div class="text-secondary small">@EditionName(l)</div></td>
+                        <td class="stack-wide">@if (ShowProduct) { @l.Product?.Name <div class="text-secondary small">@EditionName(l)</div> } else { @EditionName(l) }</td>
                     }
                     else
                     {
@@ -55,6 +55,10 @@
     /// Whether to show the customer. Without it, the product's name opens the license.
     /// </summary>
     [Parameter] public bool ShowCustomer { get; set; } = true;
+    /// <summary>
+    /// Whether to show the product next to the customer. Without it, only the edition is shown.
+    /// </summary>
+    [Parameter] public bool ShowProduct { get; set; } = true;
     /// <summary>
     /// What to say when there are no licenses.
     /// </summary>
