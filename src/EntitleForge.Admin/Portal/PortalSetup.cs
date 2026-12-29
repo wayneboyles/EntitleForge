@@ -3,11 +3,13 @@ using System.Threading.RateLimiting;
 using EntitleForge.Admin.Api;
 using EntitleForge.Admin.Data;
 using EntitleForge.Admin.Data.Entities;
+using EntitleForge.Admin.Settings;
 using EntitleForge.Admin.Utils;
 
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace EntitleForge.Admin.Portal;
 
@@ -27,6 +29,7 @@ public static class PortalSetup
         services.Configure<PortalOptions>(configuration.GetSection("Portal"));
         var options = configuration.GetSection("Portal").Get<PortalOptions>() ?? new PortalOptions();
 
+        services.TryAddSingleton<SettingsStore>(); // for PortalBranding
         services.AddSingleton<PortalSignInQueue>();
         services.AddSingleton<PortalSignInService>();
         services.AddSingleton<PortalActivityLog>();
@@ -139,7 +142,7 @@ public static class PortalSetup
         || (path.Value is { } v && v.LastIndexOf('/') == 0 && v.EndsWith(".css", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
-    /// Maps the portal endpoints that are not pages: the license file download and sign-out.
+    /// Maps the portal endpoints that are not pages: the license file download, the logo and sign-out.
     /// </summary>
     /// <param name="endpoints">The app's endpoint routes.</param>
     /// <returns>The same endpoint route builder.</returns>
@@ -161,6 +164,22 @@ public static class PortalSetup
             return TypedResults.File(content, "text/plain", $"{license.Product.Code}-license-{id.ToString("N")[..8]}.lic");
         })
         .RequireAuthorization(PortalDefaults.Policy)
+        .ExcludeFromDescription();
+
+        // Below /portal, so that it works on a port that only serves the portal.
+        endpoints.MapGet("/portal/logo", async Task<IResult> (HttpContext http, SettingsStore settings) =>
+        {
+            var logo = (await settings.GetAsync<PortalBranding>(http.RequestAborted)).Value.DecodeLogo();
+            if (logo is null || PortalBranding.ImageType(logo) is not { } type)
+            {
+                return TypedResults.NotFound();
+            }
+
+            http.Response.Headers.CacheControl = "public, max-age=86400"; // the address changes with the logo
+            http.Response.Headers.XContentTypeOptions = "nosniff";
+            return TypedResults.File(logo, type);
+        })
+        .AllowAnonymous()
         .ExcludeFromDescription();
 
         endpoints.MapPost("/portal/sign-out", async Task<IResult> (HttpContext http, IAntiforgery antiforgery, PortalActivityLog activity) =>

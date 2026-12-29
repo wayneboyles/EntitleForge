@@ -1,105 +1,161 @@
 @page "/customers"
 @inject IDbContextFactory<AdminDbContext> DbFactory
 @inject NavigationManager Nav
-@inject CurrentUser Me
 
 <PageTitle>Customers · EntitleForge</PageTitle>
 
 <PageHeader Title="Customers">
     <Pretitle>Licensing</Pretitle>
+    <ChildContent>
+        <AuthorizeView Policy="@Policies.IssueLicenses" Context="auth">
+            <button type="button" class="btn btn-primary" @onclick="() => _adding = true"><Icon Name="plus" /> Add customer</button>
+        </AuthorizeView>
+    </ChildContent>
 </PageHeader>
 
-<AuthorizeView Policy="@Policies.IssueLicenses" Context="auth">
-<div class="card mb-3">
-    <div class="card-header"><h3 class="card-title">Add customer</h3></div>
-    <div class="card-body">
-        <EditForm Model="_new" OnValidSubmit="AddAsync" FormName="add-customer">
-            <DataAnnotationsValidator />
-            <div class="row g-2">
-                <div class="col-md-5"><InputText class="form-control" @bind-Value="_new.Name" placeholder="Name (as shown in the app)" aria-label="Name" /></div>
-                <div class="col-md-5"><InputText class="form-control" @bind-Value="_new.Email" placeholder="Email (optional)" aria-label="Email" /></div>
-                <div class="col-md-2"><button class="btn btn-primary w-100" type="submit"><Icon Name="plus" /> Add</button></div>
-            </div>
-            <ValidationSummary class="text-danger small mt-2 mb-0" />
-            @if (_error is not null) { <div class="alert alert-danger mt-3 mb-0" role="alert">@_error</div> }
-        </EditForm>
-    </div>
-</div>
-</AuthorizeView>
+@if (_adding)
+{
+    <CustomerDialog OnClose="() => _adding = false" OnSaved="@(c => Nav.NavigateTo($"customers/{c.Id}"))" />
+}
 
 <div class="card">
-    <div class="card-header">
-        <h3 class="card-title">All customers</h3>
-        <div class="card-actions">
-            <div class="input-icon">
-                <span class="input-icon-addon"><Icon Name="search" /></span>
-                <input class="form-control" placeholder="Search…" aria-label="Search customers" @bind="_search" @bind:event="oninput" />
+    <div class="card-body border-bottom py-3">
+        <div class="row g-2 align-items-center">
+            <div class="col-md-5">
+                <div class="input-icon">
+                    <span class="input-icon-addon"><Icon Name="search" /></span>
+                    <input class="form-control" placeholder="Name or email…" aria-label="Search customers"
+                           @bind="_search" @bind:event="oninput" @bind:after="SearchChangedAsync" />
+                </div>
+            </div>
+            <div class="col-md text-md-end text-secondary small" role="status">
+                @if (_appliedQuery is not null) { <text>@_matches.Count of @_rows.Count customers. <a href="customers">Clear search</a></text> }
             </div>
         </div>
     </div>
     <div class="table-responsive">
-        <table class="table table-vcenter card-table">
-            <thead><tr><th>Name</th><th>Email</th><th class="text-end">Licenses</th><th class="text-end">Active</th><th>Created</th></tr></thead>
+        <table class="table table-vcenter card-table table-mobile-md table-stack">
+            <thead>
+                <tr>
+                    <SortHeader Title="Name" Key="name" Sort="@_sort" Descending="_descending" Href="SortHref" />
+                    <th>Email</th>
+                    <SortHeader Title="Active licenses" Key="active" Sort="@_sort" Descending="_descending" NewestFirst="true" Href="SortHref" />
+                    <SortHeader Title="All licenses" Key="licenses" Sort="@_sort" Descending="_descending" NewestFirst="true" Href="SortHref" />
+                    <SortHeader Title="Created" Key="created" Sort="@_sort" Descending="_descending" NewestFirst="true" Href="SortHref" />
+                </tr>
+            </thead>
             <tbody>
-                @foreach (var c in Filtered)
+                @foreach (var c in _shown)
                 {
-                    <tr>
-                        <td><a href="customers/@c.Id">@c.Name</a></td>
-                        <td class="text-secondary">@c.Email</td>
-                        <td class="text-end">@c.Total</td>
-                        <td class="text-end">@c.Active</td>
-                        <td class="text-secondary">@c.CreatedUtc.ToLocalTime().ToString("yyyy-MM-dd")</td>
+                    <tr @key="c.Id">
+                        <td class="stack-title"><a class="fw-medium" href="customers/@c.Id">@c.Name</a></td>
+                        <td class="stack-wide text-secondary">@(c.Email ?? "No email address")</td>
+                        <td data-label="Active licenses">@c.Active</td>
+                        <td data-label="All licenses">@c.Total</td>
+                        <td class="text-secondary" data-label="Created">@c.CreatedUtc.ToLocalTime().ToString("yyyy-MM-dd")</td>
                     </tr>
                 }
-                @if (!Filtered.Any())
+                @if (_shown.Count == 0)
                 {
-                    <tr><td colspan="5" class="text-secondary text-center py-4">@(_rows.Count == 0 ? "No customers yet." : "No customers match.")</td></tr>
+                    <tr><td colspan="5" class="stack-wide text-secondary text-center py-4">@(!_loaded ? "Loading…" : _rows.Count == 0 ? "No customers yet. Add one here, or while you issue a license." : "No customers match.")</td></tr>
                 }
             </tbody>
         </table>
     </div>
+    <Pager Page="_page" Total="_matches.Count" Href="p => Nav.GetUriWithQueryParameter(PageKey, p)" />
 </div>
 
 @code {
+    private const string PageKey = "page";
+
     private sealed record Row(int Id, string Name, string? Email, int Total, int Active, DateTime CreatedUtc);
 
-    private Customer _new = new();
-    private List<Row> _rows = [];
-    private string _search = "";
-    private string? _error;
+    /// <summary>
+    /// The text to search for.
+    /// </summary>
+    [SupplyParameterFromQuery(Name = "q")] public string? Query { get; set; }
+    /// <summary>
+    /// The column to sort by.
+    /// </summary>
+    [SupplyParameterFromQuery] public string? Sort { get; set; }
+    /// <summary>
+    /// "desc" to sort from high to low.
+    /// </summary>
+    [SupplyParameterFromQuery] public string? Order { get; set; }
+    /// <summary>
+    /// The page to show, from 1.
+    /// </summary>
+    [SupplyParameterFromQuery(Name = PageKey)] public int? PageNumber { get; set; }
 
-    private IEnumerable<Row> Filtered => string.IsNullOrWhiteSpace(_search) ? _rows
-        : _rows.Where(r => r.Name.Contains(_search, StringComparison.OrdinalIgnoreCase)
-                        || (r.Email?.Contains(_search, StringComparison.OrdinalIgnoreCase) ?? false));
+    private List<Row> _rows = [], _matches = [], _shown = [];
+    private string _search = "", _sort = "name";
+    private string? _appliedQuery;
+    private bool _adding, _descending, _loaded;
+    private int _page = 1;
+    private CancellationTokenSource? _typing;
 
     protected override async Task OnInitializedAsync()
     {
         var now = DateTime.UtcNow;
         await using var db = await DbFactory.CreateDbContextAsync();
-        _rows = await db.Customers.AsNoTracking().OrderBy(c => c.Name)
+        _rows = await db.Customers.AsNoTracking()
             .Select(c => new Row(c.Id, c.Name, c.Email, c.Licenses.Count,
                 c.Licenses.Count(l => l.RevokedUtc == null && (l.ExpiresUtc == null || l.ExpiresUtc > now)), c.CreatedUtc))
             .ToListAsync();
+        _loaded = true;
+        Apply();
     }
 
-    private async Task AddAsync()
+    protected override void OnParametersSet()
     {
-        _error = null;
-        try
+        if (Query != _appliedQuery)
         {
-            await Me.RequireAsync(Policies.IssueLicenses);
-        }
-        catch (UnauthorizedAccessException ex)
-        {
-            _error = ex.Message;
-            return;
+            // Not after a search from this page: the user may have typed on since.
+            _appliedQuery = Query;
+            _search = Query ?? "";
         }
 
-        await using var db = await DbFactory.CreateDbContextAsync();
-        _new.Name = _new.Name.Trim();
-        _new.Email = string.IsNullOrWhiteSpace(_new.Email) ? null : _new.Email.Trim();
-        db.Customers.Add(_new);
-        await db.SaveChangesAsync();
-        Nav.NavigateTo($"customers/{_new.Id}");
+        Apply();
+    }
+
+    private void Apply()
+    {
+        _sort = Sort is "active" or "licenses" or "created" ? Sort : "name";
+        _descending = Order == "desc";
+
+        var q = _rows.AsEnumerable();
+        if (_appliedQuery?.Trim() is { Length: > 0 } s)
+        {
+            q = q.Where(r => r.Name.Contains(s, StringComparison.OrdinalIgnoreCase) || (r.Email?.Contains(s, StringComparison.OrdinalIgnoreCase) ?? false));
+        }
+
+        q = q.OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase);
+        _matches = [.. _sort switch
+        {
+            "active" => By(q, r => r.Active, null),
+            "licenses" => By(q, r => r.Total, null),
+            "created" => By(q, r => r.CreatedUtc, null),
+            _ => By(q, r => r.Name, StringComparer.OrdinalIgnoreCase),
+        }];
+        _page = Pager.Clamp(PageNumber, _matches.Count);
+        _shown = [.. _matches.Skip((_page - 1) * Pager.PageSize).Take(Pager.PageSize)];
+    }
+
+    private IEnumerable<Row> By<T>(IEnumerable<Row> q, Func<Row, T> key, IComparer<T>? comparer) =>
+        _descending ? q.OrderByDescending(key, comparer) : q.OrderBy(key, comparer);
+
+    private string SortHref(string column, bool descending) => Nav.GetUriWithQueryParameters(new Dictionary<string, object?>
+    {
+        ["sort"] = column, ["order"] = descending ? "desc" : null, [PageKey] = null,
+    });
+
+    private async Task SearchChangedAsync()
+    {
+        // Wait for a pause in typing.
+        _typing?.Cancel();
+        _typing = new CancellationTokenSource();
+        try { await Task.Delay(250, _typing.Token); } catch (TaskCanceledException) { return; }
+        _appliedQuery = _search.Trim() is { Length: > 0 } text ? text : null;
+        Nav.NavigateTo(Nav.GetUriWithQueryParameters(new Dictionary<string, object?> { ["q"] = _appliedQuery, [PageKey] = null }), replace: true);
     }
 }

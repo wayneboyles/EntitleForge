@@ -1,0 +1,38 @@
+@* A table heading that sorts by its column. A link, because the order is part of the page's address. *@
+<th class="@Class" aria-sort="@(Active ? Descending ? "descending" : "ascending" : null)">
+    @if (Href is null) { @Title }
+    else { <a class="table-sort text-decoration-none @(Active ? Descending ? "desc" : "asc" : "")" href="@Href(Key, Active ? !Descending : NewestFirst)">@Title</a> }
+</th>
+
+@code {
+    /// <summary>
+    /// The column's heading.
+    /// </summary>
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    /// <summary>
+    /// The column's name in the address.
+    /// </summary>
+    [Parameter, EditorRequired] public string Key { get; set; } = "";
+    /// <summary>
+    /// The name of the column the table is sorted by.
+    /// </summary>
+    [Parameter] public string? Sort { get; set; }
+    /// <summary>
+    /// Whether the table is sorted from high to low.
+    /// </summary>
+    [Parameter] public bool Descending { get; set; }
+    /// <summary>
+    /// True if the first click sorts from high to low, as suits dates and numbers.
+    /// </summary>
+    [Parameter] public bool NewestFirst { get; set; }
+    /// <summary>
+    /// Makes the address that sorts by a column, or null for a table that can't be sorted.
+    /// </summary>
+    [Parameter] public Func<string, bool, string>? Href { get; set; }
+    /// <summary>
+    /// Extra CSS classes for the heading.
+    /// </summary>
+    [Parameter] public string? Class { get; set; }
+
+    private bool Active => Sort == Key;
+}

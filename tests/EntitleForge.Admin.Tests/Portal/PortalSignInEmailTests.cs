@@ -2,8 +2,10 @@ using EntitleForge.Admin.Data;
 using EntitleForge.Admin.Data.Entities;
 using EntitleForge.Admin.Email;
 using EntitleForge.Admin.Portal;
+using EntitleForge.Admin.Settings;
 using EntitleForge.Admin.Tests.Fakes;
 
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -75,6 +77,22 @@ public sealed class PortalSignInEmailTests : IAsyncLifetime
         Assert.Contains("href=\"https://licensing.example.com/portal/sign-in/link?token=", message.HtmlBody);
     }
 
+    /// <summary>
+    /// The button has the color chosen for the portal.
+    /// </summary>
+    [Fact]
+    public async Task The_button_uses_the_portal_color()
+    {
+        await using (var services = CreateServices(publicUrl: null))
+        {
+            await services.GetRequiredService<SettingsStore>().SaveAsync(new PortalBranding { AccentColor = "#0F766E" }, version: 0, by: "test");
+        }
+
+        var message = await RequestCodeAsync("https://licensing.example.com/");
+
+        Assert.Contains("background:#0F766E;", message.HtmlBody, StringComparison.OrdinalIgnoreCase);
+    }
+
     private async Task<EmailMessage> RequestCodeAsync(string? publicUrl)
     {
         await using var services = CreateServices(publicUrl);
@@ -87,6 +105,8 @@ public sealed class PortalSignInEmailTests : IAsyncLifetime
         .AddSingleton(TimeProvider.System)
         .AddDbContextFactory<AdminDbContext>(o => o.UseSqlite(_connection))
         .AddSingleton<IEmailSender>(_email)
+        .AddSingleton<IDataProtectionProvider, EphemeralDataProtectionProvider>()
+        .AddSingleton<SettingsStore>()
         .AddSingleton<PortalActivityLog>()
         .AddSingleton<PortalSignInService>()
         .Configure<PortalOptions>(o => o.PublicUrl = publicUrl)

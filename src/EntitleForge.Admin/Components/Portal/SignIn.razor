@@ -23,6 +23,14 @@
                         It expires in @Options.Value.CodeLifetimeMinutes minutes.
                     </p>
 
+                    @if (_resent)
+                    {
+                        <div class="alert alert-success" role="status">
+                            <div class="alert-icon"><Icon Name="check" Class="alert-icon" /></div>
+                            <div>We've sent a new code to the address, if it has licenses. Codes from earlier emails no longer work.</div>
+                        </div>
+                    }
+
                     @if (_error is not null)
                     {
                         <div class="alert alert-danger" role="alert">
@@ -44,9 +52,16 @@
                             <button class="btn btn-primary w-100" type="submit">Sign in</button>
                         </div>
                     </EditForm>
-                    <p class="text-center text-secondary small mt-3 mb-0">
-                        No email? Check your spam folder, or <a href="portal/sign-in">try again</a>. Only the newest code works.
-                    </p>
+                    <div class="hr my-4"></div>
+                    <p class="text-secondary small mb-2">No email after a few minutes? Check your spam folder first.</p>
+                    <EditForm Model="RequestInput!" method="post" OnValidSubmit="RequestCode" FormName="request">
+                        <InputText type="hidden" @bind-Value="RequestInput!.Email" />
+                        <input type="hidden" name="RequestInput.Resend" value="true" />
+                        <div class="row g-2">
+                            <div class="col-sm"><button class="btn w-100" type="submit"><Icon Name="refresh" /> Send a new code</button></div>
+                            <div class="col-sm"><a class="btn w-100" href="portal/sign-in"><Icon Name="mail" /> Use another email</a></div>
+                        </div>
+                    </EditForm>
                 }
                 else
                 {
@@ -83,7 +98,7 @@
     [SupplyParameterFromForm(FormName = "request")] private RequestModel? RequestInput { get; set; }
     [SupplyParameterFromForm(FormName = "verify")] private VerifyModel? VerifyInput { get; set; }
 
-    private bool _codeSent;
+    private bool _codeSent, _resent;
     private string? _error;
 
     protected override async Task OnInitializedAsync()
@@ -93,6 +108,7 @@
         {
             // posting a code: stay on the code step
             _codeSent = true;
+            RequestInput.Email = VerifyInput.Email; // for "Send a new code"
         }
         VerifyInput ??= new();
 
@@ -117,6 +133,7 @@
         }
 
         _codeSent = true;
+        _resent = RequestInput.Resend;
         VerifyInput = new VerifyModel { Email = email };
     }
 
@@ -131,7 +148,7 @@
             Nav.NavigateTo("portal");
             return;
         }
-        _error = "That code is wrong or has expired. Use the code from the newest email, or try again for a new one.";
+        _error = "That code is wrong or has expired. Use the code from the newest email, or send a new one.";
         VerifyInput.Code = "";
     }
 
@@ -144,6 +161,11 @@
         [RegularExpression(@"^\s*[^@\s]+@[^@\s]+\.[^@\s]+\s*$", ErrorMessage = "Enter a valid email address.")]
         [MaxLength(200)]
         public string Email { get; set; } = "";
+
+        /// <summary>
+        /// True when asking for another code.
+        /// </summary>
+        public bool Resend { get; set; }
     }
 
     private sealed class VerifyModel

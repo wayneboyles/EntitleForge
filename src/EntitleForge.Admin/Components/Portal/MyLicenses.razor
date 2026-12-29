@@ -1,6 +1,7 @@
 @page "/portal"
 @attribute [Authorize(Policy = PortalDefaults.Policy)]
 @attribute [EnableRateLimiting(PortalDefaults.RateLimitPolicy)]
+@using EntitleForge.Admin.Utils
 @inject IDbContextFactory<AdminDbContext> DbFactory
 @inject IOptions<PortalOptions> Options
 
@@ -36,46 +37,24 @@
                 <p class="empty-subtitle text-secondary">If you bought a license with a different email address, sign out and use that one.</p>
             </div>
         }
-        @foreach (var product in _licenses.GroupBy(l => l.Product.Id).Select(g => g.ToList()))
+        @foreach (var product in _usable)
         {
             <h2 class="h3 mt-2 mb-3 d-flex align-items-center gap-2"><Icon Name="package" /> @product[0].Product.Name</h2>
             <div class="row row-cards mb-4">
                 @foreach (var l in product)
                 {
-                    var state = l.StateAt(_now);
                     var keyId = $"key-{l.Id:N}";
-                    <div class="col-12" id="license-@l.Id.ToString("N")">
+                    <div class="col-12">
                         <div class="card">
                             <div class="card-header">
                                 <div>
                                     <h3 class="card-title">@EditionName(l) edition</h3>
-                                    <div class="card-subtitle text-secondary small">License @l.Id.ToString("N")[..8] · issued @l.IssuedUtc.ToString("d MMM yyyy")</div>
+                                    <div class="card-subtitle text-secondary small">License @l.Id.ToString("N")[..8], issued @l.IssuedUtc.ToString("d MMM yyyy")</div>
                                 </div>
-                                <div class="card-actions"><LicenseStateBadge License="l" /></div>
+                                <div class="card-actions"><PortalLicenseBadge License="l" Now="_now" /></div>
                             </div>
                             <div class="card-body">
-                                <div class="datagrid mb-3">
-                                    <div class="datagrid-item">
-                                        <div class="datagrid-title">Expires</div>
-                                        <div class="datagrid-content">@(l.ExpiresUtc is { } e ? e.ToString("d MMM yyyy") : "Never")</div>
-                                    </div>
-                                    <div class="datagrid-item">
-                                        <div class="datagrid-title">Works on</div>
-                                        <div class="datagrid-content">@(l.MachineId is { } m ? $"Machine {m}" : l.AwaitingMachine ? "One machine, not registered yet" : "Any machine")</div>
-                                    </div>
-                                    <div class="datagrid-item">
-                                        <div class="datagrid-title">Includes</div>
-                                        <div class="datagrid-content">@FeatureNames(l)</div>
-                                    </div>
-                                </div>
-
-                                @if (state == IssuedLicenseState.Revoked)
-                                {
-                                    <div class="alert alert-danger mb-0" role="alert">
-                                        This license was cancelled on @l.RevokedUtc!.Value.ToString("d MMM yyyy") and no longer works.
-                                    </div>
-                                }
-                                else if (l.AwaitingMachine)
+                                @if (l.AwaitingMachine)
                                 {
                                     <FormMappingScope Name="@l.Id.ToString("N")">
                                         <PortalMachineForm License="l" Email="@_email" ChangesAllowed="Options.Value.MachineChangesAllowed" SupportEmail="@Options.Value.SupportEmail" />
@@ -83,32 +62,85 @@
                                 }
                                 else
                                 {
+                                    @if (ExpiryText.IfSoon(l.ExpiresUtc, _now) is { } soon)
+                                    {
+                                        <div class="alert alert-warning" role="status">
+                                            <div class="alert-icon"><Icon Name="clock" Class="alert-icon" /></div>
+                                            <div>
+                                                This license expires @soon, on @l.ExpiresUtc!.Value.ToString("d MMM yyyy").
+                                                @if (Options.Value.SupportEmail is { Length: > 0 } support) { <text>To renew it, email <a class="alert-link" href="mailto:@support">@support</a>.</text> }
+                                                else { <text>Contact us to renew it.</text> }
+                                            </div>
+                                        </div>
+                                    }
                                     <label class="form-label" for="@keyId">License key</label>
-                                    <textarea id="@keyId" class="form-control font-monospace mb-2" rows="2" readonly>@l.Key</textarea>
+                                    <textarea id="@keyId" class="form-control key-box mb-2" rows="3" readonly>@l.Key</textarea>
                                     <div class="btn-list">
-                                        <button type="button" class="btn" onclick="navigator.clipboard.writeText(document.getElementById('@keyId').value); this.lastChild.textContent = ' Copied';">
-                                            <Icon Name="copy" /><span> Copy key</span>
+                                        <button type="button" class="btn btn-primary" data-copy="@keyId" onclick="copyField(this)">
+                                            <Icon Name="copy" /> <span aria-live="polite">Copy key</span>
                                         </button>
-                                        <a class="btn btn-primary" href="portal/licenses/@l.Id/download" download data-enhance-nav="false">
+                                        <a class="btn" href="portal/licenses/@l.Id/download" download data-enhance-nav="false">
                                             <Icon Name="download" /> Download license file
                                         </a>
                                     </div>
-                                    @if (state == IssuedLicenseState.Expired)
-                                    {
-                                        <p class="text-warning small mt-2 mb-0">This license has expired.</p>
-                                    }
-                                    else if (l.CustomerRegistersMachine)
-                                    {
-                                        <FormMappingScope Name="@l.Id.ToString("N")">
-                                            <PortalMachineForm License="l" Email="@_email" ChangesAllowed="Options.Value.MachineChangesAllowed" SupportEmail="@Options.Value.SupportEmail" />
-                                        </FormMappingScope>
-                                    }
+                                    <p id="@($"{keyId}-message")" class="text-warning-emphasis small mt-2 mb-0" role="status"></p>
+                                }
+
+                                <div class="datagrid mt-4">
+                                    <div class="datagrid-item">
+                                        <div class="datagrid-title">Works on</div>
+                                        <div class="datagrid-content">@if (l.MachineId is { } m) { <text>Machine <code>@m</code></text> } else { @(l.AwaitingMachine ? "One machine" : "Any machine") }</div>
+                                    </div>
+                                    <div class="datagrid-item">
+                                        <div class="datagrid-title">Expires</div>
+                                        <div class="datagrid-content">@(l.ExpiresUtc is { } e ? e.ToString("d MMM yyyy") : "Never")</div>
+                                    </div>
+                                    <div class="datagrid-item">
+                                        <div class="datagrid-title">Includes</div>
+                                        <div class="datagrid-content">@FeatureNames(l)</div>
+                                    </div>
+                                </div>
+
+                                @if (!l.AwaitingMachine && l.CustomerRegistersMachine)
+                                {
+                                    <FormMappingScope Name="@l.Id.ToString("N")">
+                                        <PortalMachineForm License="l" Email="@_email" ChangesAllowed="Options.Value.MachineChangesAllowed" SupportEmail="@Options.Value.SupportEmail" />
+                                    </FormMappingScope>
                                 }
                             </div>
                         </div>
                     </div>
                 }
             </div>
+        }
+
+        @if (_past.Count > 0)
+        {
+            @* Open when there is nothing else, so the page never looks empty. *@
+            <details class="portal-older card" open="@(_usable.Count == 0)">
+                <summary class="card-body text-secondary">Expired and cancelled licenses (@_past.Count)</summary>
+                <div class="list-group list-group-flush border-top">
+                    @foreach (var l in _past)
+                    {
+                        <div class="list-group-item">
+                            <div class="row align-items-center g-2">
+                                <div class="col">
+                                    <div class="fw-medium">@l.Product.Name, @EditionName(l) edition</div>
+                                    <div class="text-secondary small">
+                                        License @l.Id.ToString("N")[..8],
+                                        @(l.RevokedUtc is { } revoked ? $"cancelled on {revoked:d MMM yyyy} and no longer works" : $"expired on {l.ExpiresUtc!.Value:d MMM yyyy}")
+                                    </div>
+                                </div>
+                                @if (l.RevokedUtc is null && l.Key.Length > 0)
+                                {
+                                    <div class="col-auto"><a class="btn btn-sm" href="portal/licenses/@l.Id/download" download data-enhance-nav="false"><Icon Name="download" /> License file</a></div>
+                                }
+                                <div class="col-auto"><PortalLicenseBadge License="l" Now="_now" /></div>
+                            </div>
+                        </div>
+                    }
+                </div>
+            </details>
         }
     </div>
 </div>
@@ -118,6 +150,8 @@
     [SupplyParameterFromQuery(Name = "ready")] private string? Ready { get; set; }
 
     private List<IssuedLicense> _licenses = [];
+    private List<List<IssuedLicense>> _usable = []; // by product
+    private List<IssuedLicense> _past = [];
     private string _email = "";
     private readonly DateTime _now = DateTime.UtcNow;
 
@@ -131,6 +165,13 @@
             .AsSplitQuery()
             .OrderBy(l => l.Product.Name).ThenByDescending(l => l.IssuedUtc)
             .ToListAsync();
+
+        var active = _licenses.ToLookup(l => l.StateAt(_now) == IssuedLicenseState.Active);
+        // First the key they just got, then what they still have to do, then the newest.
+        bool IsReady(IssuedLicense l) => l.Id.ToString("N") == Ready;
+        _usable = [.. active[true].GroupBy(l => l.Product.Id).OrderByDescending(g => g.Any(IsReady))
+            .Select(g => g.OrderByDescending(IsReady).ThenByDescending(l => l.AwaitingMachine).ToList())];
+        _past = [.. active[false]];
     }
 
     private static string EditionName(IssuedLicense l) =>

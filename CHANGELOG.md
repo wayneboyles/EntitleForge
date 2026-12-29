@@ -8,6 +8,34 @@ They share one version number.
 
 ## [Unreleased]
 
+## [0.8.5] - Unreleased
+
+### Added
+
+- **Server:** the customer portal can show your logo and color. Set them under *Settings*, *Customer portal*. The button in sign-in emails uses the color too.
+- **Server:** the license list can be filtered by licenses that expire within 30 days and those waiting for a machine. The numbers on the
+  dashboard open the matching list.
+- **Server:** the dashboard lists licenses that need attention, and shows the first steps on a new server.
+- **Server:** a customer can be added while issuing a license, and customers can be searched there.
+- **Server:** the license and customer lists have pages and can be sorted. Filters are part of the address, so they survive *Back* and can be
+  bookmarked.
+
+### Changed
+
+- **Server:** revoking a license asks for confirmation, and says what happens to installed apps.
+- **Server:** customers and users are added and edited in dialogs, and a customer's page starts with their licenses.
+- **Server:** *Issue license* is no longer in the menu. The button is on the dashboard, the license list and each customer.
+- **Server:** license lists fit on phones, and show when a license expires soon.
+- **Server:** the customer portal shows usable licenses first and folds expired and cancelled ones away. It warns before a license expires, and
+  explains what to do when a license needs a Machine ID.
+- **Server:** the sign-in page of the customer portal has separate buttons to send a new code and to use another email address.
+
+### Fixed
+
+- **Server:** when the browser refused to copy a license key, the customer portal still said *Copied* and the staff page said nothing. Both now
+  explain how to copy it by hand.
+- **Server:** the *Documentation* link in the footer had no address.
+
 ## [0.8.0] - Unreleased
 
 ### Added

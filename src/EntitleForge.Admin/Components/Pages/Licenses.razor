@@ -1,5 +1,6 @@
 @page "/licenses"
 @inject IDbContextFactory<AdminDbContext> DbFactory
+@inject NavigationManager Nav
 
 <PageTitle>Licenses · EntitleForge</PageTitle>
 
@@ -7,7 +8,7 @@
     <Pretitle>Licensing</Pretitle>
     <ChildContent>
         <AuthorizeView Policy="@Policies.IssueLicenses" Context="auth">
-            <a class="btn btn-primary" href="licenses/new@(_productId is { } pid ? $"?productId={pid}" : "")"><Icon Name="plus" /> Issue license</a>
+            <a class="btn btn-primary" href="licenses/new@(ProductId is { } pid ? $"?productId={pid}" : "")"><Icon Name="plus" /> Issue license</a>
         </AuthorizeView>
     </ChildContent>
 </PageHeader>
@@ -18,85 +19,152 @@
             <div class="col-md-5">
                 <div class="input-icon">
                     <span class="input-icon-addon"><Icon Name="search" /></span>
-                    <input class="form-control" placeholder="Customer, machine id, license id or order reference…" aria-label="Search licenses" @bind="_search" @bind:event="oninput" />
+                    <input class="form-control" placeholder="Customer, Machine ID, license ID or order reference…" aria-label="Search licenses"
+                           @bind="_search" @bind:event="oninput" @bind:after="SearchChangedAsync" />
                 </div>
             </div>
             <div class="col-md-3">
-                <select class="form-select" aria-label="Product" @bind="ProductFilter">
+                <select class="form-select" aria-label="Product" value="@ProductId" @onchange="@(e => Go("productId", e.Value))">
                     <option value="">All products</option>
                     @foreach (var p in _products) { <option value="@p.Id">@p.Name</option> }
                 </select>
             </div>
-            <div class="col-md-2">
-                <select class="form-select" aria-label="State" @bind="_state">
-                    <option value="">All states</option>
-                    @foreach (var s in Enum.GetValues<IssuedLicenseState>()) { <option value="@s">@s</option> }
+            <div class="col-md-4">
+                <select class="form-select" aria-label="Status" value="@(_filter?.ToString() ?? "")" @onchange="@(e => Go("state", e.Value))">
+                    <option value="">Any status</option>
+                    <option value="@LicenseFilter.Active">Active</option>
+                    <option value="@LicenseFilter.Expiring">Expiring in @QueryExtensions.ExpiringSoonDays days</option>
+                    <option value="@LicenseFilter.Awaiting">Awaiting machine</option>
+                    <option value="@LicenseFilter.Expired">Expired</option>
+                    <option value="@LicenseFilter.Revoked">Revoked</option>
                 </select>
             </div>
-            <div class="col-md-2 text-md-end text-secondary small">@Filtered.Count of @_all.Count</div>
         </div>
+        @if (IsFiltered)
+        {
+            <div class="mt-2 text-secondary small" role="status">
+                @_matches.Count of @_all.Count licenses. <a href="licenses">Clear filters</a>
+            </div>
+        }
     </div>
-    <LicenseTable Licenses="Filtered" ShowProduct="_productId is null" />
+    <LicenseTable Licenses="_shown" Sort="@_sort" Descending="_descending" SortHref="SortHref"
+                  EmptyText="@(!_loaded ? "Loading…" : IsFiltered ? "No licenses match these filters." : "No licenses yet.")" />
+    <Pager Page="_page" Total="_matches.Count" Href="p => Nav.GetUriWithQueryParameter(PageKey, p)" />
 </div>
 
 @code {
+    private const string PageKey = "page";
+
     /// <summary>
-    /// The product to filter by, from the query string.
+    /// The product to filter by.
     /// </summary>
     [SupplyParameterFromQuery] public int? ProductId { get; set; }
     /// <summary>
-    /// The license state to filter by, from the query string.
+    /// The <see cref="LicenseFilter"/> to filter by.
     /// </summary>
     [SupplyParameterFromQuery] public string? State { get; set; }
+    /// <summary>
+    /// The text to search for.
+    /// </summary>
+    [SupplyParameterFromQuery(Name = "q")] public string? Query { get; set; }
+    /// <summary>
+    /// The column to sort by.
+    /// </summary>
+    [SupplyParameterFromQuery] public string? Sort { get; set; }
+    /// <summary>
+    /// "desc" to sort from high to low.
+    /// </summary>
+    [SupplyParameterFromQuery] public string? Order { get; set; }
+    /// <summary>
+    /// The page to show, from 1.
+    /// </summary>
+    [SupplyParameterFromQuery(Name = PageKey)] public int? PageNumber { get; set; }
 
-    private List<IssuedLicense> _all = [];
+    private List<IssuedLicense> _all = [], _matches = [], _shown = [];
     private List<Product> _products = [];
-    private string _search = "";
-    private string _state = "";
+    private string _search = "", _sort = "issued";
+    private string? _appliedQuery;
+    private bool _descending = true, _loaded;
+    private int _page = 1;
+    private LicenseFilter? _filter;
+    private CancellationTokenSource? _typing;
 
-    private int? _productId;
-
-    private string ProductFilter
-    {
-        get => _productId?.ToString() ?? "";
-        set => _productId = int.TryParse(value, out var id) ? id : null;
-    }
-
-    private List<IssuedLicense> Filtered
-    {
-        get
-        {
-            var now = DateTime.UtcNow;
-            var q = _all.AsEnumerable();
-            if (_productId is { } pid)
-            {
-                q = q.Where(l => l.ProductId == pid);
-            }
-            if (Enum.TryParse<IssuedLicenseState>(_state, out var st))
-            {
-                q = q.Where(l => l.StateAt(now) == st);
-            }
-            if (!string.IsNullOrWhiteSpace(_search))
-            {
-                var s = _search.Trim();
-                q = q.Where(l => l.Customer.Name.Contains(s, StringComparison.OrdinalIgnoreCase)
-                              || (l.MachineId?.Contains(s, StringComparison.OrdinalIgnoreCase) ?? false)
-                              || l.Id.ToString().Contains(s, StringComparison.OrdinalIgnoreCase)
-                              || (l.ExternalReference?.Contains(s, StringComparison.OrdinalIgnoreCase) ?? false));
-            }
-            return q.ToList();
-        }
-    }
+    private bool IsFiltered => ProductId is not null || _filter is not null || !string.IsNullOrWhiteSpace(_appliedQuery);
 
     protected override async Task OnInitializedAsync()
     {
-        _productId = ProductId;
-        if (Enum.TryParse<IssuedLicenseState>(State, out var st))
-        {
-            _state = st.ToString();
-        }
         await using var db = await DbFactory.CreateDbContextAsync();
-        _all = await db.Licenses.ForDisplay().OrderByDescending(l => l.IssuedUtc).ToListAsync();
         _products = await db.Products.AsNoTracking().OrderBy(p => p.Name).ToListAsync();
+        _all = await db.Licenses.ForDisplay().ToListAsync();
+        _loaded = true;
+        Apply();
+    }
+
+    // The address holds the filters, so Back, a reload and a shared link all show the same list.
+    protected override void OnParametersSet()
+    {
+        if (Query != _appliedQuery)
+        {
+            // Not after a search from this page: the user may have typed on since.
+            _appliedQuery = Query;
+            _search = Query ?? "";
+        }
+
+        Apply();
+    }
+
+    private void Apply()
+    {
+        _filter = Enum.TryParse<LicenseFilter>(State, ignoreCase: true, out var f) && Enum.IsDefined(f) ? f : null;
+        _sort = Sort is "customer" or "product" or "expires" ? Sort : "issued";
+        _descending = Sort is null || Order == "desc";
+
+        var q = _filter is { } filter ? _all.AsQueryable().WithStatus(filter, DateTime.UtcNow).AsEnumerable() : _all;
+        if (ProductId is { } pid)
+        {
+            q = q.Where(l => l.ProductId == pid);
+        }
+        if (_appliedQuery?.Trim() is { Length: > 0 } s)
+        {
+            q = q.Where(l => l.Customer.Name.Contains(s, StringComparison.OrdinalIgnoreCase)
+                          || (l.MachineId?.Contains(s, StringComparison.OrdinalIgnoreCase) ?? false)
+                          || l.Id.ToString().Contains(s, StringComparison.OrdinalIgnoreCase)
+                          || (l.ExternalReference?.Contains(s, StringComparison.OrdinalIgnoreCase) ?? false));
+        }
+
+        // Newest first within the same customer, product or date. Licenses that never expire count as the latest.
+        q = q.OrderByDescending(l => l.IssuedUtc);
+        _matches = [.. _sort switch
+        {
+            "customer" => By(q, l => l.Customer.Name, StringComparer.OrdinalIgnoreCase),
+            "product" => By(q, l => l.Product.Name, StringComparer.OrdinalIgnoreCase),
+            "expires" => By(q, l => l.ExpiresUtc ?? DateTime.MaxValue, null),
+            _ => By(q, l => l.IssuedUtc, null),
+        }];
+        _page = Pager.Clamp(PageNumber, _matches.Count);
+        _shown = [.. _matches.Skip((_page - 1) * Pager.PageSize).Take(Pager.PageSize)];
+    }
+
+    private IEnumerable<IssuedLicense> By<T>(IEnumerable<IssuedLicense> q, Func<IssuedLicense, T> key, IComparer<T>? comparer) =>
+        _descending ? q.OrderByDescending(key, comparer) : q.OrderBy(key, comparer);
+
+    private string SortHref(string column, bool descending) => Nav.GetUriWithQueryParameters(new Dictionary<string, object?>
+    {
+        ["sort"] = column, ["order"] = descending ? "desc" : null, [PageKey] = null,
+    });
+
+    private void Go(string name, object? value, bool replace = false) => Nav.NavigateTo(Nav.GetUriWithQueryParameters(new Dictionary<string, object?>
+    {
+        [name] = value?.ToString() is { Length: > 0 } text ? text : null, [PageKey] = null,
+    }), replace: replace);
+
+    private async Task SearchChangedAsync()
+    {
+        // Wait for a pause in typing.
+        _typing?.Cancel();
+        _typing = new CancellationTokenSource();
+        try { await Task.Delay(250, _typing.Token); } catch (TaskCanceledException) { return; }
+        _appliedQuery = _search.Trim() is { Length: > 0 } text ? text : null;
+        Go("q", _appliedQuery, replace: true);
     }
 }

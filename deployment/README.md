@@ -112,6 +112,17 @@ settings file or environment variable are ignored.
 
 *Settings*, *Status* shows where the data folder, the database and the settings file are on this server.
 
+## Show your brand in the customer portal
+
+Customers see a neutral portal until you add your own logo and color.
+
+1. Sign in as an Administrator and open *Settings*, *Customer portal*.
+2. Choose a logo: PNG, JPEG or WebP, up to 100 KB. It is shown on white.
+3. Pick a color for buttons and links. The preview shows the result.
+4. Save. Customers see it on the next page they open. The button in sign-in emails uses the color too.
+
+The portal's title and the support address shown to customers stay in the settings file, as `Portal:Title` and `Portal:SupportEmail`.
+
 ## Keep the settings in another folder
 
 The Linux packages and the Docker image already do this. Elsewhere, set `Admin:SettingsFile` to the full path of a JSON file, for example with the environment variable `Admin__SettingsFile`.

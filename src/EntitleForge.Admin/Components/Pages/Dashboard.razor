@@ -1,27 +1,121 @@
 @page "/dashboard"
+@using EntitleForge.Admin.Email
+@using EntitleForge.Admin.Settings
+@using EntitleForge.Admin.Utils
 @inject IDbContextFactory<AdminDbContext> DbFactory
+@inject SettingsStore Settings
 
 <PageTitle>Dashboard · EntitleForge</PageTitle>
 
 <PageHeader Title="Dashboard">
     <Pretitle>Overview</Pretitle>
     <ChildContent>
-        <AuthorizeView Policy="@Policies.IssueLicenses" Context="auth">
-            <a class="btn btn-primary" href="licenses/new"><Icon Name="plus" /> Issue license</a>
-        </AuthorizeView>
+        @if (_rows.Any(r => !r.Archived))
+        {
+            <AuthorizeView Policy="@Policies.IssueLicenses" Context="auth">
+                <a class="btn btn-primary" href="licenses/new"><Icon Name="plus" /> Issue license</a>
+            </AuthorizeView>
+        }
     </ChildContent>
 </PageHeader>
 
+@if (!_loaded)
+{
+    <p class="text-secondary">Loading…</p>
+    return;
+}
+
+@if (_total == 0)
+{
+    @* A new server: say what to do instead of showing empty tables. *@
+    <AuthorizeView Policy="@Policies.ManageCatalog" Context="auth">
+        <Authorized>
+            <div class="card mb-3">
+                <div class="card-header">
+                    <div>
+                        <h2 class="card-title">Set up licensing</h2>
+                        <div class="card-subtitle">Three steps to your first license, and one for the customer portal.</div>
+                    </div>
+                </div>
+                <div class="list-group list-group-flush">
+                    @Step(_rows.Count > 0, "Create a product", "Its features and editions, and the key that signs its licenses.", "products/new", "New product")
+                    @Step(false, "Connect your app", "Add the generated ProductLicense.cs to the app, so it accepts the licenses.",
+                        _rows.Count > 0 ? $"products/{_rows[0].Id}/integration" : null, "Show the file")
+                    @Step(false, "Issue the first license", "You can add the customer on the same page.", _rows.Count > 0 ? "licenses/new" : null, "Issue license")
+                    @Step(_emailOn, "Turn on email", "Customers need it to receive the codes that sign them in to the customer portal.", "admin/settings/email", "Email settings")
+                </div>
+            </div>
+        </Authorized>
+        <NotAuthorized>
+            <div class="card">
+                <div class="empty">
+                    <p class="empty-title">No licenses yet</p>
+                    <p class="empty-subtitle text-secondary">@(_rows.Count > 0 ? "The products are ready. Licenses appear here once they are issued." : "An Administrator creates the first product.")</p>
+                </div>
+            </div>
+        </NotAuthorized>
+    </AuthorizeView>
+    return;
+}
+
 <div class="row row-deck row-cards mb-3">
-    <Kpi IconName="package" Color="primary" Value="@_rows.Count(r => !r.Archived)" Label="Products" Href="products" />
-    <Kpi IconName="users" Color="azure" Value="@_customers" Label="Customers" Href="customers" />
-    <Kpi IconName="license" Color="green" Value="@_rows.Sum(r => r.Active)" Label="Active licenses" Href="licenses?state=Active" />
-    <Kpi IconName="clock" Color="yellow" Value="@_rows.Sum(r => r.ExpiringSoon)" Label="Expiring in 30 days" Href="licenses" />
+    <Kpi IconName="license" Color="green" Value="@_active" Label="Active licenses" Href="licenses?state=Active" />
+    <Kpi IconName="clock" Color="yellow" Value="@_expiringCount" Label="@($"Expiring in {QueryExtensions.ExpiringSoonDays} days")" Href="licenses?state=Expiring&sort=expires" />
+    <Kpi IconName="device-desktop" Color="azure" Value="@_awaitingCount" Label="Awaiting machine" Href="licenses?state=Awaiting" />
+    <Kpi IconName="users" Color="primary" Value="@_customers" Label="Customers" Href="customers" />
 </div>
+
+@if (_expiring.Count > 0 || _awaiting.Count > 0)
+{
+    <div class="row row-deck row-cards mb-3">
+        @if (_expiring.Count > 0)
+        {
+            <div class="col-lg">
+                <div class="card">
+                    <div class="card-header">
+                        <h2 class="card-title">Expiring first</h2>
+                        <div class="card-actions"><a href="licenses?state=Expiring&sort=expires" class="btn btn-sm">Show all @_expiringCount</a></div>
+                    </div>
+                    <div class="list-group list-group-flush list-group-hoverable">
+                        @foreach (var l in _expiring)
+                        {
+                            @Row(l, ExpiryText.IfSoon(l.ExpiresUtc, _now), "text-warning-emphasis")
+                        }
+                    </div>
+                </div>
+            </div>
+        }
+        @if (_awaiting.Count > 0)
+        {
+            <div class="col-lg">
+                <div class="card">
+                    <div class="card-header">
+                        <h2 class="card-title">Waiting longest for a machine</h2>
+                        <div class="card-actions"><a href="licenses?state=Awaiting" class="btn btn-sm">Show all @_awaitingCount</a></div>
+                    </div>
+                    <div class="list-group list-group-flush list-group-hoverable">
+                        @foreach (var l in _awaiting)
+                        {
+                            @Row(l, l.Customer.Email is null ? "No email address" : Ago(l.IssuedUtc), l.Customer.Email is null ? "text-warning-emphasis" : "text-secondary")
+                        }
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+}
 
 <div class="card mb-3">
     <div class="card-header">
-        <h3 class="card-title">Products</h3>
+        <h2 class="card-title">Recently issued</h2>
+        <div class="card-actions"><a href="licenses" class="btn btn-sm">All licenses</a></div>
+    </div>
+    <LicenseTable Licenses="_recent" />
+</div>
+
+<div class="card">
+    <div class="card-header">
+        <h2 class="card-title">Products</h2>
         <div class="card-actions">
             <AuthorizeView Policy="@Policies.ManageCatalog" Context="auth">
                 <a class="btn btn-sm" href="products/new"><Icon Name="plus" /> New product</a>
@@ -30,18 +124,16 @@
     </div>
     <div class="table-responsive">
         <table class="table table-vcenter card-table">
-            <thead><tr><th>Product</th><th class="text-end">Features</th><th class="text-end">Active</th><th class="text-end">Expiring (30d)</th><th class="text-end">Revoked</th><th class="text-end">Total issued</th><th class="w-1"></th></tr></thead>
+            <thead><tr><th>Product</th><th class="text-end">Active</th><th class="text-end">Expiring soon</th><th class="text-end">Revoked</th><th class="text-end">All licenses</th></tr></thead>
             <tbody>
                 @foreach (var r in _rows)
                 {
                     <tr class="@(r.Archived ? "opacity-50" : "")">
                         <td><a href="products/@r.Id">@r.Name</a> @if (r.Archived) { <span class="badge bg-secondary-lt ms-1">archived</span> }</td>
-                        <td class="text-end">@r.Features</td>
-                        <td class="text-end">@r.Active</td>
-                        <td class="text-end">@r.ExpiringSoon</td>
-                        <td class="text-end">@r.Revoked</td>
-                        <td class="text-end">@r.Total</td>
-                        <td>@if (!r.Archived) { <AuthorizeView Policy="@Policies.IssueLicenses" Context="auth"><a class="btn btn-sm" href="licenses/new?productId=@r.Id">Issue</a></AuthorizeView> }</td>
+                        <td class="text-end">@Count(r, r.Active, LicenseFilter.Active)</td>
+                        <td class="text-end">@Count(r, r.ExpiringSoon, LicenseFilter.Expiring)</td>
+                        <td class="text-end">@Count(r, r.Revoked, LicenseFilter.Revoked)</td>
+                        <td class="text-end">@Count(r, r.Total, null)</td>
                     </tr>
                 }
             </tbody>
@@ -49,35 +141,77 @@
     </div>
 </div>
 
-<div class="card">
-    <div class="card-header">
-        <h3 class="card-title">Recently issued</h3>
-        <div class="card-actions"><a href="licenses" class="btn btn-sm">All licenses</a></div>
-    </div>
-    <LicenseTable Licenses="_recent" />
-</div>
-
 @code {
-    private sealed record Row(ushort Id, string Name, bool Archived, int Features, int Active, int ExpiringSoon, int Revoked, int Total);
+    private const int ListLength = 5;
 
-    private List<Row> _rows = [];
-    private int _customers;
-    private List<IssuedLicense> _recent = [];
+    private sealed record ProductRow(ushort Id, string Name, bool Archived, int Active, int ExpiringSoon, int Revoked, int Total);
+
+    private List<ProductRow> _rows = [];
+    private List<IssuedLicense> _recent = [], _expiring = [], _awaiting = [];
+    private int _customers, _total, _active, _expiringCount, _awaitingCount;
+    private bool _loaded, _emailOn;
+    private DateTime _now;
 
     protected override async Task OnInitializedAsync()
     {
-        var now = DateTime.UtcNow;
-        var soon = now.AddDays(30);
+        _now = DateTime.UtcNow;
+        var now = _now;
+        var soon = now.AddDays(QueryExtensions.ExpiringSoonDays);
         await using var db = await DbFactory.CreateDbContextAsync();
         _customers = await db.Customers.CountAsync();
         _rows = await db.Products.AsNoTracking().OrderBy(p => p.IsArchived).ThenBy(p => p.Name)
-            .Select(p => new Row(p.Id, p.Name, p.IsArchived,
-                p.Features.Count(f => !f.IsRetired),
+            .Select(p => new ProductRow(p.Id, p.Name, p.IsArchived,
                 p.Licenses.Count(l => l.RevokedUtc == null && (l.ExpiresUtc == null || l.ExpiresUtc > now)),
                 p.Licenses.Count(l => l.RevokedUtc == null && l.ExpiresUtc > now && l.ExpiresUtc <= soon),
                 p.Licenses.Count(l => l.RevokedUtc != null),
                 p.Licenses.Count))
             .ToListAsync();
-        _recent = await db.Licenses.ForDisplay().OrderByDescending(l => l.IssuedUtc).Take(10).ToListAsync();
+        _total = _rows.Sum(r => r.Total);
+        _active = await db.Licenses.WithStatus(LicenseFilter.Active, now).CountAsync();
+        _expiringCount = await db.Licenses.WithStatus(LicenseFilter.Expiring, now).CountAsync();
+        _awaitingCount = await db.Licenses.WithStatus(LicenseFilter.Awaiting, now).CountAsync();
+        _expiring = await db.Licenses.WithStatus(LicenseFilter.Expiring, now).ForDisplay().OrderBy(l => l.ExpiresUtc).ThenBy(l => l.Id).Take(ListLength).ToListAsync();
+        _awaiting = await db.Licenses.WithStatus(LicenseFilter.Awaiting, now).ForDisplay().OrderBy(l => l.IssuedUtc).ThenBy(l => l.Id).Take(ListLength).ToListAsync();
+        _recent = await db.Licenses.ForDisplay().OrderByDescending(l => l.IssuedUtc).ThenBy(l => l.Id).Take(ListLength).ToListAsync();
+        if (_total == 0)
+        {
+            _emailOn = (await Settings.GetAsync<EmailSettings>()).Value.SmtpEnabled;
+        }
+
+        _loaded = true;
     }
+
+    private string Ago(DateTime utc) => (_now - utc).Days switch
+    {
+        0 => "issued today",
+        1 => "issued yesterday",
+        var days => $"issued {days} days ago",
+    };
+
+    private static RenderFragment Row(IssuedLicense l, string? note, string noteClass) => @<a class="list-group-item list-group-item-action py-2" href="licenses/@l.Id">
+        <span class="d-flex align-items-center gap-3">
+            <span class="flex-fill text-truncate">
+                <span class="fw-medium">@l.Customer.Name</span>
+                <span class="d-block text-secondary small">@l.Product.Name</span>
+            </span>
+            <span class="small text-nowrap @noteClass">@note</span>
+        </span>
+    </a>;
+
+    private static string ListHref(ProductRow r, LicenseFilter? filter) => $"licenses?productId={r.Id}" + (filter is null ? "" : $"&state={filter}");
+
+    private static RenderFragment Count(ProductRow r, int value, LicenseFilter? filter) => value == 0
+        ? @<span class="text-secondary">0</span>
+        : @<a class="text-reset" href="@ListHref(r, filter)">@value</a>;
+
+    private static RenderFragment Step(bool done, string title, string text, string? href, string button) => @<div class="list-group-item">
+        <div class="row align-items-center g-3">
+            <div class="col-auto"><Icon Name="circle-check" Class="@(done ? "text-green" : "text-secondary opacity-25")" /></div>
+            <div class="col">
+                <div class="fw-medium">@title @if (done) { <span class="visually-hidden">(done)</span> }</div>
+                <div class="text-secondary small">@text</div>
+            </div>
+            @if (!done && href is not null) { <div class="col-auto"><a class="btn btn-sm" href="@href">@button</a></div> }
+        </div>
+    </div>;
 }

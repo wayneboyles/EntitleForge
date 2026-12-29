@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en" data-bs-theme="light">
 
 <head>
@@ -22,7 +22,27 @@
 }
 <script src="@Assets["_framework/blazor.web.js"]"></script>
 <script>
-    window.copyText = t => navigator.clipboard.writeText(t);
+    // Throws if the text wasn't copied. Browsers only offer navigator.clipboard over HTTPS and on localhost.
+    window.copyText = async t => {
+        try { await navigator.clipboard.writeText(t); return; } catch { }
+        const box = document.createElement("textarea");
+        box.value = t; box.style.position = "fixed"; box.style.opacity = "0";
+        document.body.append(box); box.select();
+        const copied = document.execCommand("copy");
+        box.remove();
+        if (!copied) throw new Error("The text could not be copied.");
+    };
+    // The "Copy key" button in the customer portal: data-copy is the id of the field, and the message follows the buttons.
+    window.copyField = async button => {
+        const field = document.getElementById(button.dataset.copy);
+        const label = button.querySelector("span"), message = document.getElementById(button.dataset.copy + "-message");
+        try { await copyText(field.value); label.textContent = "Copied"; message.textContent = ""; setTimeout(() => label.textContent = "Copy key", 3000); }
+        catch { field.focus(); field.select(); message.textContent = "The browser didn't allow copying. The key is selected: copy it with Ctrl+C, or by holding it on a phone."; }
+    };
+    // Dialog.razor. Closing it puts the focus back where it was.
+    const openedFrom = [];
+    window.openDialog = d => { openedFrom.push(document.activeElement); d.showModal(); };
+    window.dialogClosed = () => { const from = openedFrom.pop(); if (from?.isConnected) from.focus(); };
     window.downloadText = (name, text) => {
         const a = document.createElement("a");
         a.href = URL.createObjectURL(new Blob([text], { type: "text/plain" }));

@@ -26,9 +26,6 @@
                     <SideLink Href="customers" IconName="users" Title="Customers" />
                     <SideLink Href="licenses" IconName="license" Title="Licenses" />
                     <SideLink Href="portal-activity" IconName="history" Title="Portal activity" />
-                    <AuthorizeView Policy="@Policies.IssueLicenses" Context="auth">
-                        <SideLink Href="licenses/new" IconName="circle-plus" Title="Issue license" Exact="true" />
-                    </AuthorizeView>
 
                     <li class="nav-section-title">Catalog</li>
                     <SideLink Href="products" IconName="package" Title="Products" />
@@ -71,7 +68,7 @@
                         <nav aria-label="Footer">
                             <ul class="list-inline list-inline-dots mb-0">
                                 <li class="list-inline-item">
-                                  <a href="" target="_blank" class="link-secondary" rel="noopener"> Documentation </a>
+                                  <a href="https://www.entitleforge.com/server/" target="_blank" class="link-secondary" rel="noopener"> Documentation </a>
                                 </li>
                                 <li class="list-inline-item">
                                   <a href="https://github.com/wayneboyles/EntitleForge/blob/main/LICENSE" target="_blank" class="link-secondary">License</a>
@@ -86,7 +83,7 @@
                         <ul class="list-inline list-inline-dots mb-0">
                             <li class="list-inline-item">
                                 Copyright &copy; @DateTime.Now.Year
-                                <a href="" class="link-secondary">EntitleForge</a>. All rights reserved.
+                                <a href="https://www.entitleforge.com" target="_blank" class="link-secondary" rel="noopener">EntitleForge</a>. All rights reserved.
                             </li>
                             <li class="list-inline-item">
                                 <a href="https://github.com/wayneboyles/EntitleForge/blob/main/CHANGELOG.md" target="_blank" class="link-secondary" rel="noopener">v@(AppVersion.Current)</a>

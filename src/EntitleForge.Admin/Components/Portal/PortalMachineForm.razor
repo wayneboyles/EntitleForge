@@ -108,7 +108,7 @@ else if (License.MachineId is not null)
             var (license, changed) = await Issuer.RegisterMachineAsync(License.Id, Input!.MachineId, Email, ChangesAllowed);
             await Activity.RecordAsync(changed ? PortalActivityKind.MachineChanged : PortalActivityKind.MachineRegistered, Email, HttpContext, license.Id,
                 changed ? $"{License.Product.Name}: moved from {License.MachineId} to {license.MachineId}" : $"{License.Product.Name}: machine {license.MachineId}");
-            Nav.NavigateTo($"portal?ready={license.Id:N}#license-{license.Id:N}");
+            Nav.NavigateTo($"portal?ready={license.Id:N}");
         }
         catch (ArgumentException ex)
         {

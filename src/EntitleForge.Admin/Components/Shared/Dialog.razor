@@ -1,0 +1,62 @@
+@* A Tabler modal in the browser's own <dialog>, which keeps the focus inside, closes with Esc and blocks the page behind it.
+   Only for interactive pages. Render it to open it, and stop rendering it to close it. Tabler's JavaScript isn't needed. *@
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+<dialog @ref="_dialog" class="modal modal-blur" aria-labelledby="@_titleId" @oncancel="OnClose" @oncancel:preventDefault>
+    <div class="modal-dialog modal-dialog-centered @(Large ? "modal-lg" : "")">
+        <div class="modal-content">
+            @if (Danger) { <div class="modal-status bg-danger"></div> }
+            <div class="modal-header">
+                <h2 class="modal-title" id="@_titleId">@Title</h2>
+                <button type="button" class="btn-close" aria-label="Close" @onclick="OnClose"></button>
+            </div>
+            @ChildContent
+        </div>
+    </div>
+</dialog>
+
+@code {
+    /// <summary>
+    /// The dialog's heading.
+    /// </summary>
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    /// <summary>
+    /// The modal-body and modal-footer, which a form can wrap.
+    /// </summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    /// <summary>
+    /// Raised when the user closes the dialog. The page must then stop rendering it.
+    /// </summary>
+    [Parameter, EditorRequired] public EventCallback OnClose { get; set; }
+    /// <summary>
+    /// True for a wider dialog.
+    /// </summary>
+    [Parameter] public bool Large { get; set; }
+    /// <summary>
+    /// True to mark an action that can't be undone.
+    /// </summary>
+    [Parameter] public bool Danger { get; set; }
+
+    private readonly string _titleId = $"dialog-{Guid.NewGuid():N}";
+    private ElementReference _dialog;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            try { await JS.InvokeVoidAsync("openDialog", _dialog); }
+            catch (JSDisconnectedException) { }
+        }
+    }
+
+    /// <summary>
+    /// Puts the focus back where it was before the dialog opened.
+    /// </summary>
+    /// <returns>A task that completes when the focus has moved.</returns>
+    public async ValueTask DisposeAsync()
+    {
+        try { await JS.InvokeVoidAsync("dialogClosed"); }
+        catch (Exception ex) when (ex is JSDisconnectedException or JSException or InvalidOperationException or OperationCanceledException) { } // the page is gone
+    }
+}
