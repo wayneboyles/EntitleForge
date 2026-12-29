@@ -1,6 +1,5 @@
 @page "/customers/{Id:int}"
 @inject IDbContextFactory<AdminDbContext> DbFactory
-@inject CurrentUser Me
 
 <PageTitle>@(_customer?.Name ?? "Customer") · EntitleForge</PageTitle>
 
@@ -14,70 +13,44 @@
     <Pretitle><a href="customers" class="text-reset"><Icon Name="arrow-left" Class="icon-sm" /> Customers</a></Pretitle>
     <ChildContent>
         <AuthorizeView Policy="@Policies.IssueLicenses" Context="auth">
+            <button type="button" class="btn" @onclick="() => _editing = true"><Icon Name="pencil" /> Edit</button>
             <a class="btn btn-primary" href="licenses/new?customerId=@_customer.Id"><Icon Name="plus" /> Issue license</a>
         </AuthorizeView>
     </ChildContent>
 </PageHeader>
 
+@if (_editing)
+{
+    <CustomerDialog Customer="_customer" OnClose="() => _editing = false" OnSaved="SavedAsync" />
+}
+
 <div class="card mb-3">
-    <div class="card-header"><h3 class="card-title">Details</h3></div>
-    <div class="card-body">
-        <AuthorizeView Policy="@Policies.IssueLicenses" Context="auth">
-            <NotAuthorized>
-                <div class="datagrid">
-                    <div class="datagrid-item"><div class="datagrid-title">Name</div><div class="datagrid-content">@_customer.Name</div></div>
-                    <div class="datagrid-item">
-                        <div class="datagrid-title">Email</div>
-                        <div class="datagrid-content">
-                            @(_customer.Email ?? "—")
-                            <div class="text-secondary small">
-                                @(_customer.Email is null ? "No email, so this customer can't use the customer portal." : "Signs in to the customer portal (/portal) with this address.")
-                            </div>
-                        </div>
-                    </div>
-                    <div class="datagrid-item"><div class="datagrid-title">Notes</div><div class="datagrid-content">@(_customer.Notes ?? "—")</div></div>
-                </div>
-            </NotAuthorized>
-            <Authorized>
-                <EditForm Model="_customer" OnValidSubmit="SaveAsync" FormName="edit-customer">
-                    <DataAnnotationsValidator />
-                    <div class="mb-3 row">
-                        <label class="col-md-2 col-form-label" for="c-name">Name</label>
-                        <div class="col">
-                            <InputText id="c-name" class="form-control" @bind-Value="_customer.Name" />
-                            <small class="form-hint">Shown in the app as "Licensed to". Applies to keys issued after the change.</small>
-                        </div>
-                    </div>
-                    <div class="mb-3 row">
-                        <label class="col-md-2 col-form-label" for="c-email">Email</label>
-                        <div class="col"><InputText id="c-email" class="form-control" @bind-Value="_customer.Email" /></div>
-                    </div>
-                    <div class="mb-3 row">
-                        <label class="col-md-2 col-form-label" for="c-notes">Notes</label>
-                        <div class="col"><InputTextArea id="c-notes" class="form-control" rows="3" @bind-Value="_customer.Notes" /></div>
-                    </div>
-                    <div class="row">
-                        <div class="col offset-md-2 d-flex align-items-center gap-3">
-                            <button class="btn btn-primary" type="submit">Save</button>
-                            @if (_saved) { <span class="text-success"><Icon Name="check" /> Saved</span> }
-                        </div>
-                    </div>
-                    <ValidationSummary class="text-danger small mt-2 mb-0" />
-                    @if (_error is not null) { <div class="alert alert-danger mt-3 mb-0" role="alert">@_error</div> }
-                </EditForm>
-            </Authorized>
-        </AuthorizeView>
-    </div>
+    <div class="card-header"><h2 class="card-title">Licenses</h2></div>
+    <LicenseTable Licenses="_licenses" ShowCustomer="false" />
 </div>
 
-<div class="card">
-    <div class="card-header"><h3 class="card-title">Licenses across all products</h3></div>
-    <LicenseTable Licenses="_licenses" ShowCustomer="false" />
+<div class="card mb-3">
+    <div class="card-header"><h2 class="card-title">Details</h2></div>
+    <div class="card-body">
+        <div class="datagrid">
+            <div class="datagrid-item">
+                <div class="datagrid-title">Email</div>
+                <div class="datagrid-content">
+                    @(_customer.Email ?? "None")
+                    <div class="@(_customer.Email is null ? "text-warning-emphasis" : "text-secondary") small">
+                        @(_customer.Email is null ? "Without an email address, this customer can't use the customer portal." : "Signs in to the customer portal with this address.")
+                    </div>
+                </div>
+            </div>
+            <div class="datagrid-item"><div class="datagrid-title">Customer since</div><div class="datagrid-content">@_customer.CreatedUtc.ToLocalTime().ToString("yyyy-MM-dd")</div></div>
+            <div class="datagrid-item"><div class="datagrid-title">Notes</div><div class="datagrid-content" style="white-space: pre-line">@(_customer.Notes ?? "None")</div></div>
+        </div>
+    </div>
 </div>
 
 @if (_email is not null)
 {
-    <div class="card mt-3">
+    <div class="card">
         <div class="card-header">
             <div>
                 <h3 class="card-title"><Icon Name="history" /> Customer portal</h3>
@@ -115,8 +88,8 @@
 
     private Customer? _customer;
     private List<IssuedLicense> _licenses = [];
-    private bool _loaded, _saved;
-    private string? _email, _error;
+    private bool _loaded, _editing;
+    private string? _email;
     private PortalActivity? _lastSignIn;
     private List<PortalActivity> _activity = [];
 
@@ -137,30 +110,9 @@
         _loaded = true;
     }
 
-    private async Task SaveAsync()
+    private async Task SavedAsync()
     {
-        _error = null;
-        _saved = false;
-        try
-        {
-            await Me.RequireAsync(Policies.IssueLicenses);
-        }
-        catch (UnauthorizedAccessException ex)
-        {
-            _error = ex.Message;
-            return;
-        }
-
-        await using var db = await DbFactory.CreateDbContextAsync();
-        var entity = await db.Customers.FindAsync(Id);
-        if (entity is null)
-        {
-            return;
-        }
-        entity.Name = _customer!.Name.Trim();
-        entity.Email = string.IsNullOrWhiteSpace(_customer.Email) ? null : _customer.Email.Trim();
-        entity.Notes = _customer.Notes;
-        await db.SaveChangesAsync();
-        _saved = true;
+        _editing = false;
+        await OnParametersSetAsync(); // another email address has other portal activity
     }
 }

@@ -12,13 +12,18 @@
     <Pretitle>Licensing</Pretitle>
 </PageHeader>
 
+@if (_adding)
+{
+    <CustomerDialog SuggestedName="@_newName" OnClose="() => _adding = false" OnSaved="CustomerAdded" />
+}
+
 <div class="card">
     <div class="card-body">
         <div class="mb-3 row">
             <label class="col-md-3 col-form-label required" for="i-product">Product</label>
             <div class="col">
                 <select id="i-product" class="form-select" @bind="SelectedProductId">
-                    <option value="0">— choose —</option>
+                    <option value="0">Choose a product…</option>
                     @foreach (var p in _products) { <option value="@p.Id">@p.Name</option> }
                 </select>
             </div>
@@ -27,11 +32,7 @@
         <div class="mb-3 row">
             <label class="col-md-3 col-form-label required" for="i-customer">Customer</label>
             <div class="col">
-                <select id="i-customer" class="form-select" @bind="_request.CustomerId">
-                    <option value="0">— choose —</option>
-                    @foreach (var c in _customers) { <option value="@c.Id">@c.Name</option> }
-                </select>
-                <small class="form-hint"><a href="customers">Add a new customer</a></small>
+                <CustomerPicker Id="i-customer" Customers="_customers" @bind-Selected="_customer" OnAdd="@(name => { _newName = name; _adding = true; })" />
             </div>
         </div>
 
@@ -72,9 +73,9 @@
                         <span class="form-check-description">@hint</span>
                     </label>
                 }
-                @if (_binding == Binding.Customer && string.IsNullOrWhiteSpace(_customers.FirstOrDefault(c => c.Id == _request.CustomerId)?.Email))
+                @if (_binding == Binding.Customer && _customer is { Email: null or "" })
                 {
-                    <small class="form-hint text-warning"><Icon Name="alert-triangle" Class="icon-sm" /> This customer has no email address, so they can't sign in to the portal to register the machine.</small>
+                    <small class="form-hint text-warning-emphasis"><Icon Name="alert-triangle" Class="icon-sm" /> This customer has no email address, so they can't sign in to the portal to register the machine.</small>
                 }
             </div>
         </div>
@@ -145,7 +146,7 @@
         }
     </div>
     <div class="card-footer text-end">
-        <button class="btn btn-primary" disabled="@(_busy || _product is null || _request.CustomerId == 0)" @onclick="IssueAsync">
+        <button class="btn btn-primary" disabled="@(_busy || _product is null || _customer is null)" @onclick="IssueAsync">
             @if (_busy) { <span class="spinner-border spinner-border-sm me-2" role="status"></span> } else { <Icon Name="key" /> }
             Issue and sign
         </button>
@@ -171,7 +172,9 @@
     private List<Customer> _customers = [];
     private Product? _product;
     private Binding _binding = Binding.Machine;
-    private bool _busy, _customize;
+    private Customer? _customer;
+    private string? _newName;
+    private bool _busy, _customize, _adding;
     private ulong _customMask;
     private string _expiryPreset = "never";
     private DateOnly? _customDate = DateOnly.FromDateTime(DateTime.Today.AddYears(1));
@@ -210,10 +213,7 @@
         await using var db = await DbFactory.CreateDbContextAsync();
         _customers = await db.Customers.AsNoTracking().OrderBy(c => c.Name).ToListAsync();
 
-        if (CustomerId is { } cid && _customers.Any(c => c.Id == cid))
-        {
-            _request.CustomerId = cid;
-        }
+        _customer = _customers.FirstOrDefault(c => c.Id == CustomerId);
         _request.OfflineOnly = OfflineOnlyFlag is "1" or "true";
         if (ProductId is >= 1 and <= ushort.MaxValue and var pid)
         {
@@ -223,6 +223,13 @@
         {
             SelectProduct(_products[0].Id);
         }
+    }
+
+    private void CustomerAdded(Customer customer)
+    {
+        _customers = [.. _customers, customer];
+        _customer = customer;
+        _adding = false;
     }
 
     private void SelectProduct(ushort id)
@@ -250,6 +257,7 @@
         _busy = true;
         try
         {
+            _request.CustomerId = _customer!.Id;
             _request.CustomerRegistersMachine = _binding == Binding.Customer;
             if (_binding != Binding.Machine)
             {
@@ -257,7 +265,7 @@
             }
             else if (string.IsNullOrWhiteSpace(_request.MachineId))
             {
-                _error = "Enter the machine id, or choose another option under \"Works on\".";
+                _error = "Enter the Machine ID, or choose another option under \"Works on\".";
                 return;
             }
 

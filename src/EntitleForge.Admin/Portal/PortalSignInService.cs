@@ -8,6 +8,7 @@ using System.Text.Encodings.Web;
 using EntitleForge.Admin.Data;
 using EntitleForge.Admin.Data.Entities;
 using EntitleForge.Admin.Email;
+using EntitleForge.Admin.Settings;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -22,10 +23,11 @@ namespace EntitleForge.Admin.Portal;
 /// <param name="options">Portal settings.</param>
 /// <param name="time">The clock.</param>
 /// <param name="activity">Records portal activity.</param>
+/// <param name="settings">Has the color of the button in the emails.</param>
 /// <param name="logger">The logger.</param>
 public sealed class PortalSignInService(
     IDbContextFactory<AdminDbContext> dbFactory, IEmailSender email, IOptions<PortalOptions> options, TimeProvider time,
-    PortalActivityLog activity, ILogger<PortalSignInService> logger)
+    PortalActivityLog activity, SettingsStore settings, ILogger<PortalSignInService> logger)
 {
     private PortalOptions O => options.Value;
 
@@ -110,7 +112,8 @@ public sealed class PortalSignInService(
         // The link only ever uses the configured address. The address of the request comes from the Host header, which the
         // sender chooses: a customer could be emailed a link that hands their sign-in to someone else's server.
         var link = string.IsNullOrWhiteSpace(O.PublicUrl) ? null : $"{O.PublicUrl.Trim().TrimEnd('/')}/portal/sign-in/link?token={token}";
-        await email.SendAsync(BuildEmail(request.Email, code, link), ct);
+        var branding = (await settings.GetAsync<PortalBranding>(ct)).Value;
+        await email.SendAsync(BuildEmail(request.Email, code, link, branding.ButtonColors()), ct);
         logger.LogInformation("Customer portal sign-in code sent to {Email} (requested from {From})", Mask(request.Email), request.From);
         await activity.RecordAsync(PortalActivityKind.CodeSent, request.Email, null, ipAddress: request.From, ct: ct);
     }
@@ -197,7 +200,7 @@ public sealed class PortalSignInService(
     /// </summary>
     private static string Mask(string address) => address.IndexOf('@') is > 0 and var at ? $"{address[0]}***{address[at..]}" : "***";
 
-    private EmailMessage BuildEmail(string to, string code, string? link)
+    private EmailMessage BuildEmail(string to, string code, string? link, (string Background, string Text) button)
     {
         var title = O.Title;
         var minutes = O.CodeLifetimeMinutes;
@@ -214,7 +217,7 @@ public sealed class PortalSignInService(
         var h = HtmlEncoder.Default;
         var linkHtml = link is null
             ? ""
-            : $"""<p><a href="{h.Encode(link)}" style="display:inline-block;background:#066fd1;color:#fff;padding:10px 18px;border-radius:4px;text-decoration:none">Sign in to see your licenses</a></p>""";
+            : $"""<p><a href="{h.Encode(link)}" style="display:inline-block;background:{button.Background};color:{button.Text};padding:10px 18px;border-radius:4px;text-decoration:none">Sign in to see your licenses</a></p>""";
         var html = $"""
             <div style="font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;font-size:15px;color:#1d273b;max-width:480px">
               <p>Your sign-in code for <strong>{h.Encode(title)}</strong> is:</p>

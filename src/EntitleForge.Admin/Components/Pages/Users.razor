@@ -8,16 +8,13 @@
 <PageHeader Title="Users">
     <Pretitle>Administration</Pretitle>
     <Subtitle>Local accounts that can sign in to EntitleForge. Changes to a user's role, password or status sign out their open sessions within about a minute.</Subtitle>
+    <ChildContent>
+        <button type="button" class="btn btn-primary" @onclick="Add"><Icon Name="plus" /> Add user</button>
+    </ChildContent>
 </PageHeader>
 
-@if (_message is not null)
-{
-    <div class="alert @(_isError ? "alert-danger" : "alert-success") alert-dismissible" role="alert">
-        <div class="alert-icon"><Icon Name="@(_isError ? "alert-circle" : "check")" Class="alert-icon" /></div>
-        <div>@_message</div>
-        <button type="button" class="btn-close" aria-label="Close" @onclick="() => _message = null"></button>
-    </div>
-}
+@* An open dialog shows it instead. *@
+@if (_editing is null && !_adding) { @Message }
 
 <div class="card mb-3">
     <div class="table-responsive">
@@ -56,88 +53,80 @@
 
 @if (_editing is { } ed)
 {
-    <div class="card mb-3">
-        <div class="card-header">
-            <h3 class="card-title">Manage @ed.UserName</h3>
-            <div class="card-actions"><button class="btn-close" aria-label="Close" @onclick="() => _editing = null"></button></div>
+    <Dialog Title="@($"Manage {ed.UserName}")" Large="true" OnClose="() => { _editing = null; _message = null; }">
+        <div class="modal-body">
+            @Message
+            <div class="mb-3">
+                <label class="form-label" for="u-display">Display name</label>
+                <input id="u-display" class="form-control" @bind="_editDisplayName" />
+            </div>
+            @RolePicker("edit-role", _editRole, r => _editRole = r)
+            <button type="button" class="btn btn-primary mt-3" @onclick="SaveAsync">Save changes</button>
         </div>
-        <div class="card-body">
-            <h4 class="subheader">Profile</h4>
-            <div class="row g-2 mb-1">
-                <div class="col-md-5">
-                    <label class="form-label" for="u-display">Display name</label>
-                    <input id="u-display" class="form-control" @bind="_editDisplayName" />
-                </div>
-                <div class="col-md-4">
-                    <label class="form-label" for="u-role">Role</label>
-                    <select id="u-role" class="form-select" @bind="_editRole">
-                        @foreach (var r in Roles.All) { <option value="@r">@r</option> }
-                    </select>
-                </div>
-                <div class="col-md-3 d-flex align-items-end"><button class="btn btn-primary w-100" @onclick="SaveAsync">Save</button></div>
-            </div>
-            <small class="form-hint mb-4">@Roles.Describe(_editRole)</small>
-
-            <h4 class="subheader">Reset password</h4>
+        <div class="modal-body">
+            <label class="form-label" for="u-reset">Set a new password</label>
             <div class="input-group mb-1">
-                <input class="form-control" type="password" autocomplete="new-password" placeholder="New password (at least 12 characters)" aria-label="New password" @bind="_resetPassword" @bind:event="oninput" />
-                <button class="btn" disabled="@((_resetPassword?.Length ?? 0) < 12)" @onclick="ResetPasswordAsync"><Icon Name="key" /> Set password</button>
+                <input id="u-reset" class="form-control" type="password" autocomplete="new-password" placeholder="At least 12 characters" @bind="_resetPassword" @bind:event="oninput" />
+                <button type="button" class="btn" disabled="@((_resetPassword?.Length ?? 0) < 12)" @onclick="ResetPasswordAsync"><Icon Name="key" /> Set password</button>
             </div>
-            <small class="form-hint mb-4">Tell them the new password in person or over a separate channel, and ask them to change it.</small>
-
-            <h4 class="subheader">Access</h4>
+            <small class="form-hint">Tell them the new password in person or over a separate channel, and ask them to change it.</small>
+        </div>
+        <div class="modal-body">
+            <h3 class="form-label">Access</h3>
             <div class="btn-list mb-1">
-                @if (ed.LockedOutUntil is not null) { <button class="btn" @onclick="UnlockAsync"><Icon Name="lock-open" /> Unlock now</button> }
+                @if (ed.LockedOutUntil is not null) { <button type="button" class="btn" @onclick="UnlockAsync"><Icon Name="lock-open" /> Unlock now</button> }
                 @if (ed.Id != _myId)
                 {
-                    @if (ed.TwoFactorEnabled) { <button class="btn" @onclick="TurnOffTwoFactorAsync"><Icon Name="shield-lock" /> Turn off two-factor</button> }
-                    @if (ed.IsDisabled) { <button class="btn" @onclick="() => SetDisabledAsync(false)"><Icon Name="user-check" /> Enable</button> }
-                    else { <button class="btn" @onclick="() => SetDisabledAsync(true)"><Icon Name="user-off" /> Disable</button> }
+                    @if (ed.TwoFactorEnabled) { <button type="button" class="btn" @onclick="TurnOffTwoFactorAsync"><Icon Name="shield-lock" /> Turn off two-factor</button> }
+                    @if (ed.IsDisabled) { <button type="button" class="btn" @onclick="() => SetDisabledAsync(false)"><Icon Name="user-check" /> Enable</button> }
+                    else { <button type="button" class="btn" @onclick="() => SetDisabledAsync(true)"><Icon Name="user-off" /> Disable</button> }
                     @if (_confirmDelete)
                     {
-                        <button class="btn btn-danger" @onclick="DeleteAsync"><Icon Name="trash" /> Yes, delete @ed.UserName</button>
-                        <button class="btn" @onclick="() => _confirmDelete = false">Cancel</button>
+                        <button type="button" class="btn btn-danger" @onclick="DeleteAsync"><Icon Name="trash" /> Yes, delete @ed.UserName</button>
+                        <button type="button" class="btn" @onclick="() => _confirmDelete = false">Cancel</button>
                     }
-                    else { <button class="btn btn-outline-danger" @onclick="() => _confirmDelete = true"><Icon Name="trash" /> Delete…</button> }
+                    else { <button type="button" class="btn btn-outline-danger" @onclick="() => _confirmDelete = true"><Icon Name="trash" /> Delete…</button> }
                 }
                 else { <span class="text-secondary small">You can't disable or delete your own account.</span> }
             </div>
             <small class="form-hint">Disabling keeps the account (and its name on licenses it issued) but blocks sign-in. Prefer it to deleting.
                 @if (ed.TwoFactorEnabled && ed.Id != _myId) { <text>Only turn off two-factor authentication when you are sure who is asking: their password is then enough to sign in.</text> }</small>
         </div>
-    </div>
+    </Dialog>
 }
 
-<div class="card">
-    <div class="card-header"><h3 class="card-title">Add a user</h3></div>
-    <div class="card-body">
-        <div class="row g-2">
-            <div class="col-md-3"><input class="form-control" placeholder="User name" autocomplete="off" aria-label="User name" @bind="_newUserName" /></div>
-            <div class="col-md-3"><input class="form-control" placeholder="Display name (optional)" aria-label="Display name" @bind="_newDisplayName" /></div>
-            <div class="col-md-3"><input class="form-control" type="password" autocomplete="new-password" placeholder="Initial password (12+ characters)" aria-label="Initial password" @bind="_newPassword" /></div>
-            <div class="col-md-2">
-                <select class="form-select" aria-label="Role" @bind="_newRole">
-                    @foreach (var r in Roles.All) { <option value="@r">@r</option> }
-                </select>
+@if (_adding)
+{
+    <Dialog Title="Add user" OnClose="() => { _adding = false; _message = null; }">
+        <div class="modal-body">
+            @Message
+            <div class="mb-3">
+                <label class="form-label required" for="n-name">User name</label>
+                <input id="n-name" class="form-control" autocomplete="off" autofocus @bind="_newUserName" />
+                <small class="form-hint">They sign in with this.</small>
             </div>
-            <div class="col-md-1"><button class="btn btn-primary w-100" @onclick="CreateAsync" aria-label="Add user"><Icon Name="plus" /></button></div>
+            <div class="mb-3">
+                <label class="form-label" for="n-display">Display name</label>
+                <input id="n-display" class="form-control" autocomplete="off" @bind="_newDisplayName" />
+            </div>
+            <div class="mb-3">
+                <label class="form-label required" for="n-password">Initial password</label>
+                <input id="n-password" class="form-control" type="password" autocomplete="new-password" @bind="_newPassword" />
+                <small class="form-hint">At least 12 characters. They can change it on their profile.</small>
+            </div>
+            @RolePicker("new-role", _newRole, r => _newRole = r)
         </div>
-    </div>
-    <div class="card-footer">
-        <dl class="row mb-0 small">
-            @foreach (var r in Roles.All)
-            {
-                <dt class="col-sm-2">@r</dt>
-                <dd class="col-sm-10 text-secondary mb-1">@Roles.Describe(r)</dd>
-            }
-        </dl>
-    </div>
-</div>
+        <div class="modal-footer">
+            <button type="button" class="btn" @onclick="() => { _adding = false; _message = null; }">Cancel</button>
+            <button type="button" class="btn btn-primary" @onclick="CreateAsync">Add user</button>
+        </div>
+    </Dialog>
+}
 
 @code {
     private List<UserRow> _users = [];
     private string? _myId, _message;
-    private bool _isError, _confirmDelete;
+    private bool _isError, _confirmDelete, _adding;
 
     private UserRow? _editing;
     private string? _editDisplayName, _resetPassword;
@@ -145,6 +134,29 @@
 
     private string? _newUserName, _newDisplayName, _newPassword;
     private string _newRole = Roles.Issuer;
+
+    private RenderFragment Message => @<text>
+        @if (_message is not null)
+        {
+            <div class="alert @(_isError ? "alert-danger" : "alert-success") alert-dismissible" role="alert">
+                <div class="alert-icon"><Icon Name="@(_isError ? "alert-circle" : "check")" Class="alert-icon" /></div>
+                <div>@_message</div>
+                <button type="button" class="btn-close" aria-label="Close" @onclick="() => _message = null"></button>
+            </div>
+        }
+    </text>;
+
+    private RenderFragment RolePicker(string name, string current, Action<string> choose) => @<fieldset>
+        <legend class="form-label">Role</legend>
+        @foreach (var r in Roles.All)
+        {
+            <label class="form-check" @key="r">
+                <input class="form-check-input" type="radio" name="@name" checked="@(current == r)" @onchange="() => choose(r)" />
+                <span class="form-check-label">@r</span>
+                <span class="form-check-description">@Roles.Describe(r)</span>
+            </label>
+        }
+    </fieldset>;
 
     protected override async Task OnInitializedAsync()
     {
@@ -174,6 +186,13 @@
         _message = null;
     }
 
+    private void Add()
+    {
+        _newUserName = _newDisplayName = _newPassword = _message = null;
+        _newRole = Roles.Issuer;
+        _adding = true;
+    }
+
     private async Task RunAsync(Func<Task<string>> action)
     {
         try { _message = await action(); _isError = false; }
@@ -186,6 +205,7 @@
         await UserAdmin.CreateAsync(_newUserName ?? "", _newDisplayName, _newPassword ?? "", _newRole);
         var created = _newUserName;
         _newUserName = _newDisplayName = _newPassword = null;
+        _adding = false;
         return $"Added {created}.";
     });
 

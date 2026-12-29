@@ -35,6 +35,12 @@ h1:focus { outline: none; }
     --tblr-primary: #4F46E5;
     --tblr-primary-rgb: 79, 70, 229;
     --tblr-primary-lt-rgb: 237, 236, 252;
+    --tblr-link-color-rgb: 79, 70, 229;
+    --tblr-link-hover-color-rgb: 67, 56, 202;
+}
+
+/* The customer portal with the seller's color. PortalBranding sets --tblr-primary, --tblr-primary-fg and --accent-text on the element. */
+.ef-brand, .portal-brand {
     --tblr-primary-darken: oklch(from var(--tblr-primary) calc(l - 0.06) c h);
     --tblr-primary-lt: color-mix(in oklab, var(--tblr-primary) 10%, transparent);
     --tblr-primary-200: color-mix(in oklab, var(--tblr-primary) 20%, transparent);
@@ -42,10 +48,8 @@ h1:focus { outline: none; }
     --tblr-primary-border-subtle: light-dark(color-mix(in oklab, var(--tblr-white) 60%, var(--tblr-primary)), color-mix(in oklab, var(--tblr-black) 40%, var(--tblr-primary)));
     --tblr-primary-text-emphasis: light-dark(color-mix(in oklab, var(--tblr-black) 60%, var(--tblr-primary)), color-mix(in oklab, var(--tblr-white) 40%, var(--tblr-primary)));
     --tblr-brand: var(--tblr-primary);
-    --tblr-link-color: light-dark(var(--tblr-primary), color-mix(in oklab, var(--tblr-white) 40%, var(--tblr-primary)));
-    --tblr-link-color-rgb: 79, 70, 229;
+    --tblr-link-color: light-dark(var(--accent-text, var(--tblr-primary)), color-mix(in oklab, var(--tblr-white) 40%, var(--tblr-primary)));
     --tblr-link-hover-color: light-dark(color-mix(in oklab, var(--tblr-black) 20%, var(--tblr-link-color)), color-mix(in oklab, var(--tblr-white) 20%, var(--tblr-link-color)));
-    --tblr-link-hover-color-rgb: 67, 56, 202;
     --tblr-active-bg: light-dark(color-mix(in oklab, var(--tblr-primary) 4%, transparent), color-mix(in oklab, var(--tblr-primary) 12%, transparent));
     --tblr-focus-ring-color: light-dark(color-mix(in oklab, var(--tblr-primary) calc(var(--tblr-focus-ring-opacity) * 100%), var(--tblr-body-bg)), color-mix(in oklab, var(--tblr-primary) calc(var(--tblr-focus-ring-opacity-dark) * 100%), var(--tblr-body-bg)));
 }
@@ -90,3 +94,22 @@ h1:focus { outline: none; }
 
 /* The code an authenticator app scans: always dark on white, or a camera can't read it. */
 .qr-code { display: block; width: 12rem; height: 12rem; background: #fff; border-radius: var(--tblr-border-radius); }
+
+/* Dialog.razor: Tabler's modal in the browser's own <dialog>, which needs the browser's default look removed. */
+dialog.modal { max-width: none; max-height: none; padding: 0; border: 0; background: transparent; }
+dialog.modal[open] { display: block; }
+dialog.modal::backdrop { background: rgba(15, 23, 42, .5); }
+
+/* Tables whose rows are stacked on phones, with Tabler's table-mobile-md: two columns, the title and the status first. */
+@media (max-width: 767.98px) {
+    .table-stack tbody tr { display: grid; grid-template-columns: 1fr 1fr; padding: .5rem 0; }
+    .table-stack.table-mobile-md td { padding: .25rem .75rem !important; }
+    .table-stack .stack-title { grid-column: 1; }
+    .table-stack .stack-status { grid-column: 2; grid-row: 1; justify-self: end; }
+    .table-stack .stack-wide { grid-column: 1 / -1; }
+}
+
+/* Customer portal. */
+.portal-logo { display: block; max-height: 40px; max-width: 200px; object-fit: contain; }
+.portal-brand .text-primary { color: var(--accent-text) !important; }
+.portal-older > summary { cursor: pointer; }

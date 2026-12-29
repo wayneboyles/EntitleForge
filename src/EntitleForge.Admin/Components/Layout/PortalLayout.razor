@@ -1,12 +1,21 @@
 @inherits LayoutComponentBase
+@using EntitleForge.Admin.Settings
 @using Microsoft.Extensions.Options
 @inject IOptions<PortalOptions> Options
+@inject SettingsStore Settings
 
-<div class="page">
+@if (_logoUrl is not null)
+{
+    <HeadContent><link rel="icon" href="@_logoUrl" /></HeadContent>
+}
+
+<div class="page @(_style is null ? null : "portal-brand")" style="@_style">
     <header class="navbar navbar-expand-md d-print-none">
         <div class="container-xl">
             <a href="portal" class="navbar-brand pe-0 pe-md-3 d-flex align-items-center gap-2">
-                <Icon Name="certificate" Class="icon-lg text-primary" /> @Options.Value.Title
+                @if (_logoUrl is not null) { <img class="portal-logo" src="@_logoUrl" alt="" /> }
+                else { <Icon Name="certificate" Class="icon-lg text-primary" /> }
+                @Options.Value.Title
             </a>
             @if (_email is not null)
             {
@@ -36,7 +45,15 @@
 @code {
     [CascadingParameter] private HttpContext HttpContext { get; set; } = default!;
 
-    private string? _email;
+    private string? _email, _style, _logoUrl;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var branding = await Settings.GetAsync<PortalBranding>();
+        _style = branding.Value.ToStyle();
+        // The version makes browsers fetch a new logo.
+        _logoUrl = branding.Value.Logo is null ? null : $"portal/logo?v={branding.Version}";
+    }
 
     protected override void OnParametersSet() => _email = HttpContext.User.FindFirst(PortalDefaults.EmailClaim)?.Value;
 }

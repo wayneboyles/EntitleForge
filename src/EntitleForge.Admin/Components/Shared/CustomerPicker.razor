@@ -1,0 +1,70 @@
+@* Finds a customer by name or email address. The matches are buttons, so they work with the keyboard as they are. *@
+@if (Selected is { } chosen)
+{
+    <div class="d-flex align-items-center gap-3 border rounded px-3 py-2">
+        <div class="flex-fill">
+            <div class="fw-medium">@chosen.Name</div>
+            <div class="text-secondary small">@(chosen.Email ?? "No email address")</div>
+        </div>
+        <button type="button" class="btn btn-sm" @onclick="ClearAsync">Change</button>
+    </div>
+}
+else
+{
+    var matches = Matches.Take(Shown + 1).ToList();
+    <div class="input-icon">
+        <span class="input-icon-addon"><Icon Name="search" /></span>
+        <input id="@Id" class="form-control" placeholder="Search by name or email…" autocomplete="off" @bind="_search" @bind:event="oninput" />
+    </div>
+    @if (_search.Trim().Length > 0 || Customers.Count <= Shown)
+    {
+        <div class="list-group mt-2">
+            @foreach (var c in matches.Take(Shown))
+            {
+                <button type="button" class="list-group-item list-group-item-action py-2" @onclick="() => SelectedChanged.InvokeAsync(c)">
+                    @c.Name <span class="text-secondary small ms-1">@c.Email</span>
+                </button>
+            }
+            <button type="button" class="list-group-item list-group-item-action py-2 text-primary" @onclick="() => OnAdd.InvokeAsync(_search.Trim())">
+                <Icon Name="plus" Class="me-1" />@(_search.Trim().Length > 0 ? $"Add \"{_search.Trim()}\" as a new customer" : "Add a new customer")
+            </button>
+        </div>
+        @if (matches.Count > Shown) { <small class="form-hint">More customers match. Keep typing to narrow it down.</small> }
+    }
+}
+
+@code {
+    private const int Shown = 6;
+
+    /// <summary>
+    /// The id of the search box, for its label.
+    /// </summary>
+    [Parameter, EditorRequired] public string Id { get; set; } = "";
+    /// <summary>
+    /// The customers to choose from.
+    /// </summary>
+    [Parameter, EditorRequired] public IReadOnlyList<Customer> Customers { get; set; } = [];
+    /// <summary>
+    /// The chosen customer, or null.
+    /// </summary>
+    [Parameter] public Customer? Selected { get; set; }
+    /// <summary>
+    /// Raised when the choice changes, for two-way binding.
+    /// </summary>
+    [Parameter] public EventCallback<Customer?> SelectedChanged { get; set; }
+    /// <summary>
+    /// Raised with the typed name when the user wants to add a customer.
+    /// </summary>
+    [Parameter] public EventCallback<string> OnAdd { get; set; }
+
+    private string _search = "";
+
+    private IEnumerable<Customer> Matches => Customers.Where(c => c.Name.Contains(_search.Trim(), StringComparison.OrdinalIgnoreCase)
+        || (c.Email?.Contains(_search.Trim(), StringComparison.OrdinalIgnoreCase) ?? false));
+
+    private Task ClearAsync()
+    {
+        _search = "";
+        return SelectedChanged.InvokeAsync(null);
+    }
+}

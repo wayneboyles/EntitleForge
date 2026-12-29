@@ -1,30 +1,46 @@
-@* Expects Product and Customer to be loaded on each license. Renders edge to edge inside a card. *@
+@* Expects Product and Customer to be loaded on each license. Renders edge to edge inside a card. On phones, app.css stacks each row. *@
+@using EntitleForge.Admin.Utils
 <div class="table-responsive">
-    <table class="table table-vcenter card-table">
+    <table class="table table-vcenter card-table table-mobile-md table-stack">
         <thead>
             <tr>
-                <th>Issued</th>
-                @if (ShowProduct) { <th>Product</th> }
-                @if (ShowCustomer) { <th>Customer</th> }
-                <th>Edition</th><th>Machine</th><th>Expires</th><th>Status</th>
+                @if (ShowCustomer) { <SortHeader Title="Customer" Key="customer" Sort="@Sort" Descending="Descending" Href="SortHref" /> }
+                <SortHeader Title="Product" Key="product" Sort="@Sort" Descending="Descending" Href="SortHref" />
+                <th>Machine</th>
+                <SortHeader Title="Expires" Key="expires" Sort="@Sort" Descending="Descending" Href="SortHref" />
+                <SortHeader Title="Issued" Key="issued" Sort="@Sort" Descending="Descending" NewestFirst="true" Href="SortHref" />
+                <th>Status</th>
             </tr>
         </thead>
         <tbody>
             @foreach (var l in Licenses)
             {
-                <tr>
-                    <td class="text-nowrap"><a href="licenses/@l.Id">@l.IssuedUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</a></td>
-                    @if (ShowProduct) { <td><a href="products/@l.ProductId" class="text-reset">@l.Product?.Name</a></td> }
-                    @if (ShowCustomer) { <td><a href="customers/@l.CustomerId" class="text-reset">@l.Customer?.Name</a></td> }
-                    <td>@EditionName(l)</td>
-                    <td>@if (l.MachineId is { } m) { <code>@m</code> } else if (l.CustomerRegistersMachine) { <span class="text-secondary">customer registers</span> } else { <code>any</code> }</td>
-                    <td class="text-nowrap">@(l.ExpiresUtc?.ToString("yyyy-MM-dd") ?? "Never")</td>
-                    <td><LicenseStateBadge License="l" /></td>
+                <tr @key="l.Id">
+                    @if (ShowCustomer)
+                    {
+                        <td class="stack-title"><a class="fw-medium" href="licenses/@l.Id">@l.Customer?.Name</a></td>
+                        <td class="stack-wide">@l.Product?.Name <div class="text-secondary small">@EditionName(l)</div></td>
+                    }
+                    else
+                    {
+                        <td class="stack-title"><a class="fw-medium" href="licenses/@l.Id">@l.Product?.Name</a> <div class="text-secondary small">@EditionName(l)</div></td>
+                    }
+                    <td class="stack-wide" data-label="Machine">@if (l.MachineId is { } m) { <code>@m</code> } else if (l.CustomerRegistersMachine) { <span class="text-secondary">Not registered yet</span> } else { <span class="text-secondary">Any machine</span> }</td>
+                    <td class="text-nowrap" data-label="Expires">
+                        @if (l.ExpiresUtc is not { } expires) { <span class="text-secondary">Never</span> }
+                        else
+                        {
+                            @expires.ToString("yyyy-MM-dd")
+                            @if (l.RevokedUtc is null && ExpiryText.IfSoon(expires, _now) is { } soon) { <div class="text-warning-emphasis small fw-medium">@soon</div> }
+                        }
+                    </td>
+                    <td class="text-nowrap text-secondary" data-label="Issued"><span title="@l.IssuedUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm")">@l.IssuedUtc.ToLocalTime().ToString("yyyy-MM-dd")</span></td>
+                    <td class="stack-status"><LicenseStateBadge License="l" /></td>
                 </tr>
             }
             @if (Licenses.Count == 0)
             {
-                <tr><td colspan="7" class="text-secondary text-center py-4">No licenses yet.</td></tr>
+                <tr><td colspan="6" class="stack-wide text-secondary text-center py-4">@EmptyText</td></tr>
             }
         </tbody>
     </table>
@@ -36,13 +52,29 @@
     /// </summary>
     [Parameter, EditorRequired] public IReadOnlyList<IssuedLicense> Licenses { get; set; } = [];
     /// <summary>
-    /// Whether to show the customer column.
+    /// Whether to show the customer. Without it, the product's name opens the license.
     /// </summary>
     [Parameter] public bool ShowCustomer { get; set; } = true;
     /// <summary>
-    /// Whether to show the product column.
+    /// What to say when there are no licenses.
     /// </summary>
-    [Parameter] public bool ShowProduct { get; set; } = true;
+    [Parameter] public string EmptyText { get; set; } = "No licenses yet.";
+    /// <summary>
+    /// The column the licenses are sorted by: "customer", "product", "expires" or "issued".
+    /// </summary>
+    [Parameter] public string? Sort { get; set; }
+    /// <summary>
+    /// Whether they are sorted from high to low.
+    /// </summary>
+    [Parameter] public bool Descending { get; set; }
+    /// <summary>
+    /// Makes the address that sorts by a column, or null for a list that can't be sorted.
+    /// </summary>
+    [Parameter] public Func<string, bool, string>? SortHref { get; set; }
+
+    private DateTime _now;
+
+    protected override void OnParametersSet() => _now = DateTime.UtcNow;
 
     private static string EditionName(IssuedLicense l) =>
         l.Product?.Editions.FirstOrDefault(e => e.Code == l.EditionCode)?.Name ?? $"#{l.EditionCode}";

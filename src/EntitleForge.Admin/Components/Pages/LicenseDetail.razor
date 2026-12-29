@@ -22,11 +22,28 @@
     <TitleExtra><span class="ms-2 fs-4 align-middle"><LicenseStateBadge License="_license" /></span></TitleExtra>
 </PageHeader>
 
-@if (New)
+@if (_revoking)
+{
+    <Dialog Title="Revoke this license?" Danger="true" OnClose="() => _revoking = false">
+        <div class="modal-body">
+            <p><strong>@_license.Customer.Name</strong> loses <strong>@_license.Product.Name</strong>. This can't be undone: to give it back, issue a new license.</p>
+            <p class="text-secondary">@RevokeEffect</p>
+            <label class="form-label" for="l-reason">Reason <span class="form-label-description">optional</span></label>
+            <input id="l-reason" class="form-control" maxlength="500" placeholder="For example: refunded" autofocus @bind="_reason" />
+            @if (_error is not null) { <div class="alert alert-danger mt-3 mb-0" role="alert">@_error</div> }
+        </div>
+        <div class="modal-footer">
+            <button type="button" class="btn" @onclick="() => _revoking = false">Cancel</button>
+            <button type="button" class="btn btn-danger" disabled="@_busy" @onclick="RevokeAsync"><Icon Name="ban" /> Revoke license</button>
+        </div>
+    </Dialog>
+}
+
+@if (New && _license.RevokedUtc is null)
 {
     <div class="alert alert-success" role="alert">
         <div class="alert-icon"><Icon Name="circle-check" Class="alert-icon" /></div>
-        <div><h4 class="alert-heading">License issued</h4><div class="alert-description">Copy the key below and send it to the customer.</div></div>
+        <div><h4 class="alert-heading">License issued</h4><div class="alert-description">@(_license.AwaitingMachine ? "The customer gets the key in the customer portal, after registering their machine." : "Copy the key below and send it to the customer.")</div></div>
     </div>
 }
 
@@ -63,6 +80,7 @@
             </div>
             <div class="card-body">
                 <textarea class="form-control key-box" rows="4" readonly aria-label="License key">@_license.Key</textarea>
+                @if (_copyFailed) { <div class="text-warning-emphasis small" role="alert">The browser didn't allow copying. Select the key and press Ctrl+C.</div> }
                 <small class="form-hint">The customer pastes this on the License page of @_license.Product.Name. Other products reject it.</small>
             </div>
         </div>
@@ -147,40 +165,10 @@
                 {
                     <p><span class="badge bg-danger-lt me-1">Revoked</span> on @revoked.ToLocalTime().ToString("yyyy-MM-dd HH:mm")@(_license.RevokedBy is { } revoker ? $" by {revoker}" : "")@(_license.RevokedReason is { } r ? $": {r}" : ".")</p>
                 }
-                else
-                {
-                    <AuthorizeView Policy="@Policies.IssueLicenses" Context="auth">
-                        <NotAuthorized><p class="text-secondary">Active. Your role can't revoke licenses.</p></NotAuthorized>
-                        <Authorized>
-                            <p class="text-secondary small">
-                                Revoking records that the license should no longer be used (for example after a refund, or when it is replaced).
-                                @if (_license.OfflineOnly)
-                                {
-                                    <text>This license is offline only, so it is never checked online: an installed key keeps working.</text>
-                                }
-                                else if (_license.Product.OnlineCheckEnabled)
-                                {
-                                    <text>@_license.Product.Name checks licenses online: installations stop at their next check (within @_license.Product.OnlineCheckIntervalHours hours,
-                                    or after @_license.Product.OnlineCheckGraceDays days offline). App builds from before online checks were turned on aren't affected.</text>
-                                }
-                                else
-                                {
-                                    <text>@_license.Product.Name checks keys offline only, so an installed key keeps working. Turn on the online license check on the product to change that.</text>
-                                }
-                            </p>
-                            <div class="input-group">
-                                <input class="form-control" placeholder="Reason (optional)" aria-label="Revocation reason" @bind="_reason" />
-                                <button class="btn btn-danger" @onclick="RevokeAsync"><Icon Name="ban" /> Revoke</button>
-                            </div>
-                            @if (_error is not null) { <div class="alert alert-danger mt-3 mb-0">@_error</div> }
-                        </Authorized>
-                    </AuthorizeView>
-                }
                 @if (_license.CustomerRegistersMachine && _license.RevokedUtc is null)
                 {
                     <AuthorizeView Policy="@Policies.IssueLicenses" Context="auth">
-                        <div class="hr-text">Machine</div>
-                        <label class="form-label" for="l-machine">@(_license.AwaitingMachine ? "Register the machine for the customer" : "Move to another machine")</label>
+                                                <label class="form-label" for="l-machine">@(_license.AwaitingMachine ? "Register the machine for the customer" : "Move to another machine")</label>
                         <div class="input-group mb-2">
                             <input id="l-machine" class="form-control font-monospace" placeholder="XXXX-XXXX-XXXX-XXXX" @bind="_machine" />
                             <button class="btn" @onclick="RegisterMachineAsync"><Icon Name="device-desktop" /> @(_license.AwaitingMachine ? "Register" : "Move")</button>
@@ -191,12 +179,21 @@
                             <button class="btn btn-sm btn-ghost-secondary mt-2" @onclick="ResetChangesAsync"><Icon Name="refresh" /> Let the customer move it @PortalOptions.Value.MachineChangesAllowed more times</button>
                         }
                         @if (_machineError is not null) { <div class="alert alert-danger mt-3 mb-0">@_machineError</div> }
+                        <hr class="my-4" />
                     </AuthorizeView>
                 }
                 <AuthorizeView Policy="@Policies.IssueLicenses" Context="auth">
-                    <div class="hr-text">or</div>
-                    <a class="btn w-100" href="@ReplacementUrl"><Icon Name="replace" /> Issue replacement…</a>
-                    <small class="form-hint mt-2">For example when the customer moves to a new server: issue a new key for the new machine id, then revoke this one.</small>
+                    <NotAuthorized><p class="text-secondary mb-0">Your role can't change licenses.</p></NotAuthorized>
+                    <Authorized>
+                        <a class="btn w-100" href="@ReplacementUrl"><Icon Name="replace" /> Issue replacement…</a>
+                        <small class="form-hint mt-2">For example when the customer moves to a new server: issue a new key for the new Machine ID, then revoke this one.</small>
+                        @if (_license.RevokedUtc is null)
+                        {
+                            <hr class="my-4" />
+                            <button type="button" class="btn btn-outline-danger w-100" @onclick="() => { _reason = _error = null; _revoking = true; }"><Icon Name="ban" /> Revoke…</button>
+                            <small class="form-hint mt-2">For a license that should no longer be used, for example after a refund.</small>
+                        }
+                    </Authorized>
                 </AuthorizeView>
             </div>
         </div>
@@ -204,6 +201,14 @@
 </div>
 
 @code {
+    private string RevokeEffect =>
+        _license!.AwaitingMachine ? "The customer has no key yet, and can no longer get one in the customer portal."
+        : _license.OfflineOnly ? "This license is offline only, so it is never checked online: a key that is already installed keeps working."
+        : _license.Product.OnlineCheckEnabled
+            ? $"Installations stop at their next online check, within {_license.Product.OnlineCheckIntervalHours} hours, or after {_license.Product.OnlineCheckGraceDays} days "
+                + "without a connection. App builds from before online checks were turned on keep working."
+        : $"{_license.Product.Name} checks keys offline only, so a key that is already installed keeps working. Turn on the online license check on the product to change that.";
+
     private string ReplacementUrl =>
         $"licenses/new?customerId={_license!.CustomerId}&productId={_license.ProductId}" + (_license.OfflineOnly ? "&offlineOnly=1" : "");
 
@@ -219,7 +224,7 @@
     private bool New => NewFlag is "1" or "true";
 
     private IssuedLicense? _license;
-    private bool _loaded, _copied;
+    private bool _loaded, _copied, _copyFailed, _revoking, _busy;
     private string? _reason, _error, _machine, _machineError;
 
     protected override async Task OnParametersSetAsync() => await LoadAsync();
@@ -236,8 +241,20 @@
 
     private async Task RevokeAsync()
     {
-        try { await Issuer.RevokeAsync(Id, _reason, await Me.RequireAsync(Policies.IssueLicenses)); _error = null; }
+        if (_busy)
+        {
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            await Issuer.RevokeAsync(Id, _reason, await Me.RequireAsync(Policies.IssueLicenses));
+            _error = null;
+            _revoking = false;
+        }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or UnauthorizedAccessException) { _error = ex.Message; }
+        finally { _busy = false; }
         await LoadAsync();
     }
 
@@ -265,8 +282,8 @@
         {
             return;
         }
-        try { await JS.InvokeVoidAsync("copyText", _license!.Key); _copied = true; }
-        catch (JSException) { }
+        try { await JS.InvokeVoidAsync("copyText", _license!.Key); _copied = true; _copyFailed = false; }
+        catch (JSException) { _copyFailed = true; }
     }
 
     private async Task DownloadAsync()

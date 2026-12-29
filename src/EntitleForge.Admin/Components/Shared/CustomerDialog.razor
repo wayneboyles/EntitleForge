@@ -1,0 +1,96 @@
+@* Adds a customer, or changes one. Used by the customer pages and by the Issue license form. *@
+@inject IDbContextFactory<AdminDbContext> DbFactory
+@inject CurrentUser Me
+
+<Dialog Title="@(Customer is null ? "Add customer" : "Edit customer")" OnClose="OnClose">
+    <EditForm Model="_edit" OnValidSubmit="SaveAsync" FormName="customer">
+        <DataAnnotationsValidator />
+        <div class="modal-body">
+            <div class="mb-3">
+                <label class="form-label required" for="c-name">Name</label>
+                <InputText id="c-name" class="form-control" @bind-Value="_edit.Name" autocomplete="off" autofocus />
+                <ValidationMessage For="() => _edit.Name" />
+                <small class="form-hint">Shown in the app as "Licensed to". @(Customer is null ? "" : "A change applies to keys issued from now on.")</small>
+            </div>
+            <div class="mb-3">
+                <label class="form-label" for="c-email">Email</label>
+                <InputText id="c-email" type="email" class="form-control" @bind-Value="_edit.Email" autocomplete="off" />
+                <ValidationMessage For="() => _edit.Email" />
+                <small class="form-hint">The customer signs in to the customer portal with this address. Without one they can't use it.</small>
+            </div>
+            <div>
+                <label class="form-label" for="c-notes">Notes</label>
+                <InputTextArea id="c-notes" class="form-control" rows="3" @bind-Value="_edit.Notes" />
+                <ValidationMessage For="() => _edit.Notes" />
+                <small class="form-hint">Only staff see these.</small>
+            </div>
+            @if (_error is not null) { <div class="alert alert-danger mt-3 mb-0" role="alert">@_error</div> }
+        </div>
+        <div class="modal-footer">
+            <button type="button" class="btn" @onclick="OnClose">Cancel</button>
+            <button type="submit" class="btn btn-primary" disabled="@_busy">@(Customer is null ? "Add customer" : "Save changes")</button>
+        </div>
+    </EditForm>
+</Dialog>
+
+@code {
+    /// <summary>
+    /// The customer to change, or null to add one.
+    /// </summary>
+    [Parameter] public Customer? Customer { get; set; }
+    /// <summary>
+    /// The name to start with when adding a customer.
+    /// </summary>
+    [Parameter] public string? SuggestedName { get; set; }
+    /// <summary>
+    /// Raised with the saved customer. The page must then close the dialog.
+    /// </summary>
+    [Parameter, EditorRequired] public EventCallback<Customer> OnSaved { get; set; }
+    /// <summary>
+    /// Raised when the user closes the dialog without saving.
+    /// </summary>
+    [Parameter, EditorRequired] public EventCallback OnClose { get; set; }
+
+    private Customer _edit = new();
+    private bool _busy;
+    private string? _error;
+
+    // A copy, so that the page behind doesn't change until it is saved.
+    protected override void OnInitialized() => _edit = Customer is null
+        ? new Customer { Name = SuggestedName?.Trim() ?? "" }
+        : new Customer { Id = Customer.Id, Name = Customer.Name, Email = Customer.Email, Notes = Customer.Notes, CreatedUtc = Customer.CreatedUtc };
+
+    private async Task SaveAsync()
+    {
+        if (_busy)
+        {
+            return;
+        }
+
+        _busy = true;
+        _error = null;
+        try
+        {
+            await Me.RequireAsync(Policies.IssueLicenses);
+            await using var db = await DbFactory.CreateDbContextAsync();
+            Customer? saved;
+            if (Customer is null)
+            {
+                saved = new Customer();
+                db.Customers.Add(saved);
+            }
+            else
+            {
+                saved = await db.Customers.FindAsync(Customer.Id) ?? throw new InvalidOperationException("This customer no longer exists.");
+            }
+
+            saved.Name = _edit.Name.Trim();
+            saved.Email = string.IsNullOrWhiteSpace(_edit.Email) ? null : _edit.Email.Trim();
+            saved.Notes = string.IsNullOrWhiteSpace(_edit.Notes) ? null : _edit.Notes;
+            await db.SaveChangesAsync();
+            await OnSaved.InvokeAsync(saved);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+}

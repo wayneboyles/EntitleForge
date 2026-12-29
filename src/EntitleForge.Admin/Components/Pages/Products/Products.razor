@@ -13,6 +13,17 @@
     </ChildContent>
 </PageHeader>
 
+@if (_loaded && _products.Count == 0)
+{
+    <div class="card">
+        <div class="empty">
+            <div class="empty-icon"><Icon Name="package" Class="icon-lg" /></div>
+            <p class="empty-title">No products yet</p>
+            <p class="empty-subtitle text-secondary">Create one for each app you sell licenses for.</p>
+        </div>
+    </div>
+}
+
 <div class="row row-deck row-cards">
     @foreach (var p in _products)
     {
@@ -40,5 +51,11 @@
 
 @code {
     private List<Product> _products = [];
-    protected override async Task OnInitializedAsync() => _products = await ProductSvc.GetAllAsync();
+    private bool _loaded;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _products = [.. (await ProductSvc.GetAllAsync()).OrderBy(p => p.IsArchived)];
+        _loaded = true;
+    }
 }

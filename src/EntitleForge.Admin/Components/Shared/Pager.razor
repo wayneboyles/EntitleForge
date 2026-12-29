@@ -1,0 +1,71 @@
+@* The footer of a list that is shown in pages. The pages are links, so Back and opening one in a new tab work. *@
+@if (Total > PageSize)
+{
+    <div class="card-footer d-flex flex-wrap align-items-center gap-2">
+        <p class="m-0 text-secondary">Showing @((Page - 1) * PageSize + 1) to @Math.Min(Page * PageSize, Total) of @Total</p>
+        <nav class="ms-auto" aria-label="Pages">
+            <ul class="pagination m-0">
+                <li class="page-item @(Page == 1 ? "disabled" : "")">@Link(Page - 1, "Previous", Page > 1)</li>
+                @foreach (var p in Shown)
+                {
+                    @if (p == 0) { <li class="page-item disabled"><span class="page-link">…</span></li> }
+                    else { <li class="page-item @(p == Page ? "active" : "")"><a class="page-link" href="@Href(p)" aria-label="Page @p" aria-current="@(p == Page ? "page" : null)">@p</a></li> }
+                }
+                <li class="page-item @(Page == Last ? "disabled" : "")">@Link(Page + 1, "Next", Page < Last)</li>
+            </ul>
+        </nav>
+    </div>
+}
+
+@code {
+    /// <summary>
+    /// How many rows lists show on one page.
+    /// </summary>
+    public const int PageSize = 25;
+
+    /// <summary>
+    /// The page shown, from 1.
+    /// </summary>
+    [Parameter, EditorRequired] public int Page { get; set; }
+    /// <summary>
+    /// How many rows there are on all pages together.
+    /// </summary>
+    [Parameter, EditorRequired] public int Total { get; set; }
+    /// <summary>
+    /// Makes the address of a page.
+    /// </summary>
+    [Parameter, EditorRequired] public Func<int, string> Href { get; set; } = null!;
+
+    private int Last => LastPage(Total);
+
+    // The first, the last and those around the current one. 0 is a gap.
+    private IEnumerable<int> Shown
+    {
+        get
+        {
+            var previous = 0;
+            foreach (var p in Enumerable.Range(1, Last).Where(p => p == 1 || p == Last || Math.Abs(p - Page) <= 1))
+            {
+                if (p > previous + 1)
+                {
+                    yield return 0;
+                }
+                yield return previous = p;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Turns a page number from an address into one that exists.
+    /// </summary>
+    /// <param name="page">The page number, or null for the first.</param>
+    /// <param name="total">How many rows there are.</param>
+    /// <returns>A page from 1 to the last.</returns>
+    public static int Clamp(int? page, int total) => Math.Clamp(page ?? 1, 1, LastPage(total));
+
+    private static int LastPage(int total) => Math.Max(1, (total + PageSize - 1) / PageSize);
+
+    private RenderFragment Link(int page, string text, bool enabled) => enabled
+        ? @<a class="page-link" href="@Href(page)">@text</a>
+        : @<span class="page-link">@text</span>;
+}

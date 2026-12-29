@@ -1,0 +1,23 @@
+@* Where a license stands, in the customer's words. LicenseStateBadge is for staff. *@
+@using EntitleForge.Admin.Utils
+<span class="status status-@Look.Color text-nowrap"><span class="status-dot"></span> @Look.Text</span>
+
+@code {
+    /// <summary>
+    /// The license whose state to show.
+    /// </summary>
+    [Parameter, EditorRequired] public IssuedLicense License { get; set; } = null!;
+    /// <summary>
+    /// The time to evaluate at (UTC).
+    /// </summary>
+    [Parameter, EditorRequired] public DateTime Now { get; set; }
+
+    private (string Color, string Text) Look => License.StateAt(Now) switch
+    {
+        IssuedLicenseState.Revoked => ("red", "Cancelled"),
+        IssuedLicenseState.Expired => ("secondary", "Expired"),
+        _ when License.AwaitingMachine => ("azure", "Needs your Machine ID"),
+        _ when ExpiryText.IfSoon(License.ExpiresUtc, Now) is { } soon => ("yellow", $"Expires {soon}"),
+        _ => ("green", "Active"),
+    };
+}
