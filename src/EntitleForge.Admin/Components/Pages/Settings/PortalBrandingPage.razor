@@ -1,0 +1,170 @@
+@page "/admin/settings/portal-branding"
+@inject SettingsStore Store
+@inject CurrentUser Me
+
+<SettingsShell Title="Portal branding">
+    @if (_current is null)
+    {
+        <div class="card-body text-secondary">Loading…</div>
+    }
+    else
+    {
+        <div class="card-body">
+            <h2 class="mb-1">Portal branding</h2>
+            <p class="text-secondary">Show customers the logo and color of the company they bought from. The button in sign-in emails uses the color too.</p>
+
+            <h3 class="card-title mt-4">Logo</h3>
+            <InputFile class="form-control" id="b-logo" aria-label="Logo file" accept="image/png,image/jpeg,image/webp" OnChange="ChooseLogoAsync" @key="_fileKey" />
+            <small class="form-hint">PNG, JPEG or WebP, up to @(PortalBranding.MaxLogoBytes / 1024) KB. It is shown up to 40 pixels high and 200 wide, on white.</small>
+            @if (_edit.Logo is not null)
+            {
+                <button type="button" class="btn btn-sm mt-2" @onclick="RemoveLogo"><Icon Name="trash" /> Remove the logo</button>
+            }
+
+            <h3 class="card-title mt-4">Color</h3>
+            <div class="row g-2 align-items-center">
+                <div class="col-auto">
+                    <input type="color" class="form-control form-control-color" aria-label="Choose the color" value="@(_preview.AccentColor ?? DefaultColor)"
+                           @onchange="e => _edit.AccentColor = (string?)e.Value" />
+                </div>
+                <div class="col-auto">
+                    <input class="form-control font-monospace" aria-label="Color code" placeholder="@DefaultColor" maxlength="7" size="9"
+                           @bind="ColorText" @bind:event="oninput" />
+                </div>
+                @if (_edit.AccentColor is not null)
+                {
+                    <div class="col-auto"><button type="button" class="btn btn-sm" @onclick="() => _edit.AccentColor = null">Use the default</button></div>
+                }
+            </div>
+            <small class="form-hint">For buttons and links. Their text is adjusted so it stays readable.</small>
+
+            <h3 class="card-title mt-4">Preview</h3>
+            <div class="border rounded overflow-hidden @(_preview.AccentColor is null ? "portal-default" : "portal-brand")" style="@_preview.ToStyle()">
+                <div class="bg-white border-bottom px-3 py-2 d-flex align-items-center gap-2 fw-bold">
+                    @if (_edit.Logo is { } logo && _edit.DecodeLogo() is { } bytes)
+                    {
+                        <img class="portal-logo" src="data:@PortalBranding.ImageType(bytes);base64,@logo" alt="" />
+                    }
+                    else { <Icon Name="certificate" Class="icon-lg text-primary" /> }
+                    @_title
+                </div>
+                <div class="p-3 d-flex align-items-center gap-3">
+                    <span class="btn btn-primary" aria-hidden="true">Download license file</span>
+                    <span class="link-primary text-primary">A link</span>
+                </div>
+            </div>
+            <small class="form-hint">Change the title under <a href="admin/settings/portal">Customer portal</a>.</small>
+
+            @if (_message is not null)
+            {
+                <div class="alert @(_isError ? "alert-danger" : "alert-success") alert-dismissible mt-4 mb-0" role="alert">
+                    <div class="alert-icon"><Icon Name="@(_isError ? "alert-circle" : "check")" Class="alert-icon" /></div>
+                    <div>@_message</div>
+                    <button type="button" class="btn-close" aria-label="Close" @onclick="() => _message = null"></button>
+                </div>
+            }
+        </div>
+        <div class="card-footer d-flex align-items-center mt-auto">
+            <div class="text-secondary small">
+                @if (_current.UpdatedUtc is { } updated)
+                {
+                    <span>Last changed by @_current.UpdatedBy on @updated.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</span>
+                }
+            </div>
+            <button type="button" class="btn btn-primary ms-auto" disabled="@_busy" @onclick="SaveAsync"><Icon Name="check" /> Save</button>
+        </div>
+    }
+</SettingsShell>
+
+@code {
+    // Tabler's blue, which the portal has without a color of its own.
+    private const string DefaultColor = "#066fd1";
+
+    private SettingsSnapshot<PortalBranding>? _current;
+    private PortalBranding _edit = new();
+    private bool _busy, _isError;
+    private string? _message;
+    private int _fileKey;
+    private string _title = "";
+
+    // While a color is being typed, the preview keeps the default.
+    private PortalBranding _preview => _edit.ToStyle() is null ? new PortalBranding() : _edit;
+
+    private string? ColorText
+    {
+        get => _edit.AccentColor;
+        set => _edit.AccentColor = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+    }
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _current = await Store.GetAsync<PortalBranding>();
+        _edit = _current.Value with { };
+        _title = (await Store.GetAsync<PortalSettings>()).Value.Title;
+    }
+
+    private async Task ChooseLogoAsync(InputFileChangeEventArgs e)
+    {
+        _message = null;
+        try
+        {
+            if (e.File.Size > PortalBranding.MaxLogoBytes)
+            {
+                throw new ArgumentException($"The logo can't be larger than {PortalBranding.MaxLogoBytes / 1024} KB.");
+            }
+
+            using var file = new MemoryStream();
+            await using (var upload = e.File.OpenReadStream(PortalBranding.MaxLogoBytes))
+            {
+                await upload.CopyToAsync(file);
+            }
+
+            var chosen = _edit with { AccentColor = null, Logo = Convert.ToBase64String(file.ToArray()) };
+            chosen.Validate();
+            _edit.Logo = chosen.Logo;
+        }
+        catch (Exception ex) when (ex is ArgumentException or IOException)
+        {
+            _message = ex.Message;
+            _isError = true;
+            _fileKey++; // clears the file box
+        }
+    }
+
+    private void RemoveLogo()
+    {
+        _edit.Logo = null;
+        _fileKey++;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_busy)
+        {
+            return;
+        }
+
+        _busy = true;
+        _message = null;
+        try
+        {
+            var by = await Me.RequireAsync(Policies.ManageSettings);
+            _edit.Validate();
+            await Store.SaveAsync(_edit, _current!.Version, by);
+            await LoadAsync();
+            _message = "Saved. Customers see it on the next page they open.";
+            _isError = false;
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or UnauthorizedAccessException)
+        {
+            _message = ex.Message;
+            _isError = true;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

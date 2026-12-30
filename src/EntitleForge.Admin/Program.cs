@@ -117,6 +117,9 @@ await using (var scope = app.Services.CreateAsyncScope())
     }
 }
 
+// Not before --reset-admin, which may run without the service's environment variables and would save the wrong values.
+var portalSettings = await app.Services.GetRequiredService<PortalSettingsImport>().RunAsync();
+
 app.UsePublicEndpointGuards();
 
 // The API answers with JSON problem details; the portal and the admin UI each with their own error and not-found pages.
@@ -177,10 +180,9 @@ app.MapOpenApi().RequireAuthorization(Policies.ManageApiKeys);
 
 app.Logger.LogInformation("EntitleForge data folder: {Path}", dataDir);
 
-var portalOptions = app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<PortalOptions>>().Value;
-if (portalOptions.Enabled && string.IsNullOrWhiteSpace(portalOptions.PublicUrl))
+if (portalSettings.Enabled && portalSettings.PublicUrl is null)
 {
-    app.Logger.LogWarning("Portal:PublicUrl is not set: customer portal sign-in emails contain only the code, without a link");
+    app.Logger.LogWarning("The customer portal has no public address, so its sign-in emails contain only the code, without a link. Set it under Settings, Customer portal");
 }
 
 await app.CheckEmailSettingsAsync();

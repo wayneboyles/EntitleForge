@@ -3,9 +3,8 @@
 @attribute [EnableRateLimiting(PortalDefaults.RateLimitPolicy)]
 @using EntitleForge.Admin.Utils
 @inject IDbContextFactory<AdminDbContext> DbFactory
-@inject IOptions<PortalOptions> Options
 
-<PageTitle>Your licenses · @Options.Value.Title</PageTitle>
+<PageTitle>Your licenses · @Portal.Title</PageTitle>
 
 <div class="page-header d-print-none">
     <div class="container-xl">
@@ -57,7 +56,7 @@
                                 @if (l.AwaitingMachine)
                                 {
                                     <FormMappingScope Name="@l.Id.ToString("N")">
-                                        <PortalMachineForm License="l" Email="@_email" ChangesAllowed="Options.Value.MachineChangesAllowed" SupportEmail="@Options.Value.SupportEmail" />
+                                        <PortalMachineForm License="l" Email="@_email" ChangesAllowed="Portal.MachineChangesAllowed" SupportEmail="@Portal.SupportEmail" />
                                     </FormMappingScope>
                                 }
                                 else
@@ -68,7 +67,7 @@
                                             <div class="alert-icon"><Icon Name="clock" Class="alert-icon" /></div>
                                             <div>
                                                 This license expires @soon, on @l.ExpiresUtc!.Value.ToString("d MMM yyyy").
-                                                @if (Options.Value.SupportEmail is { Length: > 0 } support) { <text>To renew it, email <a class="alert-link" href="mailto:@support">@support</a>.</text> }
+                                                @if (Portal.SupportEmail is { Length: > 0 } support) { <text>To renew it, email <a class="alert-link" href="mailto:@support">@support</a>.</text> }
                                                 else { <text>Contact us to renew it.</text> }
                                             </div>
                                         </div>
@@ -104,7 +103,7 @@
                                 @if (!l.AwaitingMachine && l.CustomerRegistersMachine)
                                 {
                                     <FormMappingScope Name="@l.Id.ToString("N")">
-                                        <PortalMachineForm License="l" Email="@_email" ChangesAllowed="Options.Value.MachineChangesAllowed" SupportEmail="@Options.Value.SupportEmail" />
+                                        <PortalMachineForm License="l" Email="@_email" ChangesAllowed="Portal.MachineChangesAllowed" SupportEmail="@Portal.SupportEmail" />
                                     </FormMappingScope>
                                 }
                             </div>
@@ -147,6 +146,7 @@
 
 @code {
     [CascadingParameter] private HttpContext HttpContext { get; set; } = default!;
+    private PortalSettings Portal => PortalSetup.Current(HttpContext);
     [SupplyParameterFromQuery(Name = "ready")] private string? Ready { get; set; }
 
     private List<IssuedLicense> _licenses = [];

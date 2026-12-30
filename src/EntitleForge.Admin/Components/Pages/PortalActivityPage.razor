@@ -1,7 +1,7 @@
 @page "/portal-activity"
-@using Microsoft.Extensions.Options
+@using EntitleForge.Admin.Settings
 @inject IDbContextFactory<AdminDbContext> DbFactory
-@inject IOptions<PortalOptions> PortalOptions
+@inject SettingsStore Settings
 
 <PageTitle>Portal activity · EntitleForge</PageTitle>
 
@@ -36,7 +36,7 @@
                 </select>
             </div>
             <div class="col-md-4 text-md-end text-secondary small">
-                Only addresses that have licenses are recorded. Kept for @PortalOptions.Value.ActivityRetentionDays days.
+                Only addresses that have licenses are recorded. @(_keepDays > 0 ? $"Kept for {_keepDays} days." : "Kept forever.")
             </div>
         </div>
     </div>
@@ -99,9 +99,12 @@
     private bool _hasMore, _loaded;
     private CancellationTokenSource? _typing;
 
+    private int _keepDays;
+
     protected override async Task OnInitializedAsync()
     {
         _search = Email ?? "";
+        _keepDays = (await Settings.GetAsync<PortalSettings>()).Value.ActivityRetentionDays;
         await LoadAsync();
     }
 

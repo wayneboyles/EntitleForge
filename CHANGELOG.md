@@ -8,7 +8,25 @@ They share one version number.
 
 ## [Unreleased]
 
-## [0.8.5] - Unreleased
+## [0.8.6] - Unreleased
+
+### Added
+
+- **Server:** all settings of the customer portal are on the settings page, under *Customer portal*. Changes apply without a restart. This
+  includes limits that were not documented before, such as how long customers stay signed in.
+- The server guide has the steps for HTTPS on Windows, with Caddy as a service, and for using your own certificate.
+
+### Changed
+
+- **Server:** the settings under `Portal` moved from the settings file and environment variables to the database. The first start copies them;
+  after that they are ignored there, and the log says so if they differ. `Portal:Port` stays in the file, next to `Urls`.
+- **Server:** the portal's logo and color are now under *Settings*, *Portal branding*.
+
+### Fixed
+
+- **Server:** with the customer portal turned off, the port set with `Portal:Port` served the staff pages. It now serves nothing.
+
+## [0.8.5] - 2026-12-29
 
 ### Added
 

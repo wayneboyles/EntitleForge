@@ -1,10 +1,10 @@
 @page "/licenses/{Id:guid}"
-@using Microsoft.Extensions.Options
+@using EntitleForge.Admin.Settings
 @inject IDbContextFactory<AdminDbContext> DbFactory
 @inject LicenseIssuer Issuer
 @inject IJSRuntime JS
 @inject CurrentUser Me
-@inject IOptions<PortalOptions> PortalOptions
+@inject SettingsStore Settings
 
 <PageTitle>License · EntitleForge</PageTitle>
 
@@ -109,7 +109,7 @@
                                 <div class="text-secondary small">
                                     Registered in the customer portal.
                                     @if (_license.MachineRegisteredUtc is { } at) { <text>Last set @at.ToLocalTime().ToString("yyyy-MM-dd HH:mm") by @_license.MachineRegisteredBy.</text> }
-                                    The customer has moved it @_license.MachineChanges of the @PortalOptions.Value.MachineChangesAllowed times allowed.
+                                    The customer has moved it @_license.MachineChanges of the @_machineChanges times allowed.
                                 </div>
                             }
                         </div>
@@ -176,7 +176,7 @@
                         <small class="form-hint">Signs a new key for that machine. Staff aren't limited by the customer's allowance. @(_license.Product.OnlineCheckEnabled && !_license.OfflineOnly ? "The old machine's key stops working at its next online check." : "The old machine's key keeps working, as keys are checked offline.")</small>
                         @if (_license.MachineChanges > 0)
                         {
-                            <button class="btn btn-sm btn-ghost-secondary mt-2" @onclick="ResetChangesAsync"><Icon Name="refresh" /> Let the customer move it @PortalOptions.Value.MachineChangesAllowed more times</button>
+                            <button class="btn btn-sm btn-ghost-secondary mt-2" @onclick="ResetChangesAsync"><Icon Name="refresh" /> Let the customer move it @_machineChanges more times</button>
                         }
                         @if (_machineError is not null) { <div class="alert alert-danger mt-3 mb-0">@_machineError</div> }
                         <hr class="my-4" />
@@ -227,6 +227,8 @@
     private bool _loaded, _copied, _copyFailed, _revoking, _busy;
     private string? _reason, _error, _machine, _machineError;
 
+    private int _machineChanges;
+
     protected override async Task OnParametersSetAsync() => await LoadAsync();
 
     private async Task LoadAsync()
@@ -236,6 +238,7 @@
             .Include(l => l.Product).ThenInclude(p => p.Editions)
             .Include(l => l.Product).ThenInclude(p => p.Features)
             .AsSplitQuery().SingleOrDefaultAsync(l => l.Id == Id);
+        _machineChanges = (await Settings.GetAsync<PortalSettings>()).Value.MachineChangesAllowed;
         _loaded = true;
     }
 

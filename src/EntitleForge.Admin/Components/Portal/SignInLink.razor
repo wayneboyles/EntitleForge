@@ -2,12 +2,11 @@
 @attribute [AllowAnonymous]
 @attribute [EnableRateLimiting(PortalDefaults.RateLimitPolicy)]
 @inject PortalSignInService SignInService
-@inject IOptions<PortalOptions> Options
 @inject NavigationManager Nav
 @inject PortalActivityLog Activity
 @inject ILogger<SignInLink> Logger
 
-<PageTitle>Sign in · @Options.Value.Title</PageTitle>
+<PageTitle>Sign in · @Portal.Title</PageTitle>
 
 @* Opening the link doesn't sign in by itself: the button does. Mail filters that open links to scan them would
    otherwise use up the one-time link before the customer gets to it. *@
@@ -19,7 +18,7 @@
                 {
                     <div class="mb-3"><span class="avatar avatar-lg bg-red-lt"><Icon Name="alert-circle" Class="icon-lg" /></span></div>
                     <h1 class="h2 mb-2">This link has expired</h1>
-                    <p class="text-secondary">Sign-in links work once, for @Options.Value.CodeLifetimeMinutes minutes, and only the newest one works.</p>
+                    <p class="text-secondary">Sign-in links work once, for @Portal.CodeLifetimeMinutes minutes, and only the newest one works.</p>
                     <a href="portal/sign-in" class="btn btn-primary w-100"><Icon Name="mail" /> Email me a new code</a>
                 }
                 else
@@ -39,6 +38,7 @@
 
 @code {
     [CascadingParameter] private HttpContext HttpContext { get; set; } = default!;
+    private PortalSettings Portal => PortalSetup.Current(HttpContext);
     [SupplyParameterFromQuery(Name = "token")] private string? Token { get; set; }
     [SupplyParameterFromForm(FormName = "link")] private LinkModel? Input { get; set; }
 
@@ -57,7 +57,7 @@
     {
         if (await SignInService.VerifyLinkAsync(Input!.Token) is { } email)
         {
-            await HttpContext.SignInAsync(PortalDefaults.Scheme, PortalSignInService.CreatePrincipal(email));
+            await SignInService.SignInAsync(HttpContext, email);
             await Activity.RecordAsync(PortalActivityKind.SignedIn, email, HttpContext, detail: "With the emailed link");
             Logger.LogInformation("Customer signed in to the portal with an emailed link");
             Nav.NavigateTo("portal");

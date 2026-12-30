@@ -13,57 +13,90 @@
     {
         <div class="card-body">
             <h2 class="mb-1">Customer portal</h2>
-            <p class="text-secondary">Show customers the logo and color of the company they bought from. The button in sign-in emails uses the color too.</p>
+            <p class="text-secondary">Where customers sign in to download their licenses. Changes apply at once, without a restart.</p>
 
-            @if (!Options.Value.Enabled)
-            {
-                <div class="alert alert-warning" role="alert">
-                    <div class="alert-icon"><Icon Name="alert-triangle" Class="alert-icon" /></div>
-                    <div>The customer portal is turned off with <code>Portal:Enabled</code> in the settings file.</div>
-                </div>
-            }
+            <label class="form-check form-switch mt-4 mb-0">
+                <input class="form-check-input" type="checkbox" @bind="_edit.Enabled" />
+                <span class="form-check-label">Turn on the customer portal</span>
+                <span class="form-check-description">While it is off, customers get a "not found" error and can't download licenses or register machines.</span>
+            </label>
 
-            <h3 class="card-title mt-4">Logo</h3>
-            <InputFile class="form-control" id="b-logo" aria-label="Logo file" accept="image/png,image/jpeg,image/webp" OnChange="ChooseLogoAsync" @key="_fileKey" />
-            <small class="form-hint">PNG, JPEG or WebP, up to @(PortalBranding.MaxLogoBytes / 1024) KB. It is shown up to 40 pixels high and 200 wide, on white.</small>
-            @if (_edit.Logo is not null)
-            {
-                <button type="button" class="btn btn-sm mt-2" @onclick="RemoveLogo"><Icon Name="trash" /> Remove the logo</button>
-            }
-
-            <h3 class="card-title mt-4">Color</h3>
-            <div class="row g-2 align-items-center">
-                <div class="col-auto">
-                    <input type="color" class="form-control form-control-color" aria-label="Choose the color" value="@(_preview.AccentColor ?? DefaultColor)"
-                           @onchange="e => _edit.AccentColor = (string?)e.Value" />
+            <h3 class="card-title mt-4">What customers see</h3>
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label class="form-label required" for="p-title">Title</label>
+                    <input id="p-title" class="form-control" maxlength="100" @bind="_edit.Title" />
+                    <small class="form-hint">At the top of the portal and in sign-in emails. Set the logo and color under <a href="admin/settings/portal-branding">Portal branding</a>.</small>
                 </div>
-                <div class="col-auto">
-                    <input class="form-control font-monospace" aria-label="Color code" placeholder="@DefaultColor" maxlength="7" size="9"
-                           @bind="ColorText" @bind:event="oninput" />
-                </div>
-                @if (_edit.AccentColor is not null)
-                {
-                    <div class="col-auto"><button type="button" class="btn btn-sm" @onclick="() => _edit.AccentColor = null">Use the default</button></div>
-                }
-            </div>
-            <small class="form-hint">For buttons and links. Their text is adjusted so it stays readable.</small>
-
-            <h3 class="card-title mt-4">Preview</h3>
-            <div class="border rounded overflow-hidden @(_preview.AccentColor is null ? "portal-default" : "portal-brand")" style="@_preview.ToStyle()">
-                <div class="bg-white border-bottom px-3 py-2 d-flex align-items-center gap-2 fw-bold">
-                    @if (_edit.Logo is { } logo && _edit.DecodeLogo() is { } bytes)
-                    {
-                        <img class="portal-logo" src="data:@PortalBranding.ImageType(bytes);base64,@logo" alt="" />
-                    }
-                    else { <Icon Name="certificate" Class="icon-lg text-primary" /> }
-                    @Options.Value.Title
-                </div>
-                <div class="p-3 d-flex align-items-center gap-3">
-                    <span class="btn btn-primary" aria-hidden="true">Download license file</span>
-                    <span class="link-primary text-primary">A link</span>
+                <div class="col-md-6">
+                    <label class="form-label" for="p-support">Support address</label>
+                    <input id="p-support" type="email" class="form-control" placeholder="support@example.com" @bind="_edit.SupportEmail" />
+                    <small class="form-hint">Shown to customers who need help. Leave it empty to show none.</small>
                 </div>
             </div>
-            <small class="form-hint">The title and the support address are <code>Portal:Title</code> and <code>Portal:SupportEmail</code> in the settings file.</small>
+
+            <h3 class="card-title mt-4">Address</h3>
+            <label class="form-label" for="p-url">Public address</label>
+            <input id="p-url" type="url" class="form-control" placeholder="https://licensing.example.com" @bind="_edit.PublicUrl" />
+            <small class="form-hint">The address customers use to reach this server, without <code>/portal</code>. Without it, sign-in emails contain only the code and no link.</small>
+            <label class="form-check form-switch mt-3 mb-0">
+                <input class="form-check-input" type="checkbox" @bind="_edit.RequireHttps" />
+                <span class="form-check-label">Require HTTPS</span>
+                <span class="form-check-description">Browsers on this server can always use HTTP.</span>
+            </label>
+            @if (!_edit.RequireHttps)
+            {
+                <div class="text-warning-emphasis mt-2">
+                    <Icon Name="alert-triangle" Class="icon-sm me-1" />Sign-in codes and license keys can cross the network in clear text.
+                </div>
+            }
+            @if (Options.Value.Port is { } port)
+            {
+                <p class="text-secondary mt-3 mb-0">Port @port serves only the portal. Change it with <code>Portal:Port</code> in the settings file, together with <code>Urls</code>.</p>
+            }
+
+            <h3 class="card-title mt-4">Licenses and activity</h3>
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label class="form-label" for="p-machines">Machine changes</label>
+                    <input id="p-machines" type="number" min="0" max="100" class="form-control" @bind="_edit.MachineChangesAllowed" />
+                    <small class="form-hint">How often customers can move a license to another machine themselves, after registering the first one.</small>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="p-days">Days to keep activity</label>
+                    <input id="p-days" type="number" min="0" max="3650" class="form-control" @bind="_edit.ActivityRetentionDays" />
+                    <small class="form-hint">Older portal activity is deleted at the next sign-in. 0 keeps everything.</small>
+                </div>
+            </div>
+
+            <h3 class="card-title mt-4">Sign-in</h3>
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label class="form-label" for="p-session">Session length (hours)</label>
+                    <input id="p-session" type="number" min="1" max="720" class="form-control" @bind="_edit.SessionHours" />
+                    <small class="form-hint">Applies to customers who sign in from now on.</small>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="p-lifetime">Code lifetime (minutes)</label>
+                    <input id="p-lifetime" type="number" min="1" max="60" class="form-control" @bind="_edit.CodeLifetimeMinutes" />
+                    <small class="form-hint">How long an emailed code or link works.</small>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="p-attempts">Attempts per code</label>
+                    <input id="p-attempts" type="number" min="1" max="10" class="form-control" @bind="_edit.MaxAttemptsPerCode" />
+                    <small class="form-hint">After that, the customer needs a new code.</small>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="p-codes">Codes per hour</label>
+                    <input id="p-codes" type="number" min="1" max="100" class="form-control" @bind="_edit.MaxCodesPerEmailPerHour" />
+                    <small class="form-hint">The most codes sent to one email address.</small>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="p-posts">Sign-in attempts per minute</label>
+                    <input id="p-posts" type="number" min="1" max="1000" class="form-control" @bind="_edit.SignInPostsPerMinute" />
+                    <small class="form-hint">From one network address. Raise it if many customers share one.</small>
+                </div>
+            </div>
 
             @if (_message is not null)
             {
@@ -87,64 +120,17 @@
 </SettingsShell>
 
 @code {
-    // Tabler's blue, which the portal has without a color of its own.
-    private const string DefaultColor = "#066fd1";
-
-    private SettingsSnapshot<PortalBranding>? _current;
-    private PortalBranding _edit = new();
+    private SettingsSnapshot<PortalSettings>? _current;
+    private PortalSettings _edit = new();
     private bool _busy, _isError;
     private string? _message;
-    private int _fileKey;
-
-    // While a color is being typed, the preview keeps the default.
-    private PortalBranding _preview => _edit.ToStyle() is null ? new PortalBranding() : _edit;
-
-    private string? ColorText
-    {
-        get => _edit.AccentColor;
-        set => _edit.AccentColor = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
-    }
 
     protected override Task OnInitializedAsync() => LoadAsync();
 
     private async Task LoadAsync()
     {
-        _current = await Store.GetAsync<PortalBranding>();
+        _current = await Store.GetAsync<PortalSettings>();
         _edit = _current.Value with { };
-    }
-
-    private async Task ChooseLogoAsync(InputFileChangeEventArgs e)
-    {
-        _message = null;
-        try
-        {
-            if (e.File.Size > PortalBranding.MaxLogoBytes)
-            {
-                throw new ArgumentException($"The logo can't be larger than {PortalBranding.MaxLogoBytes / 1024} KB.");
-            }
-
-            using var file = new MemoryStream();
-            await using (var upload = e.File.OpenReadStream(PortalBranding.MaxLogoBytes))
-            {
-                await upload.CopyToAsync(file);
-            }
-
-            var chosen = _edit with { AccentColor = null, Logo = Convert.ToBase64String(file.ToArray()) };
-            chosen.Validate();
-            _edit.Logo = chosen.Logo;
-        }
-        catch (Exception ex) when (ex is ArgumentException or IOException)
-        {
-            _message = ex.Message;
-            _isError = true;
-            _fileKey++; // clears the file box
-        }
-    }
-
-    private void RemoveLogo()
-    {
-        _edit.Logo = null;
-        _fileKey++;
     }
 
     private async Task SaveAsync()
@@ -159,10 +145,11 @@
         try
         {
             var by = await Me.RequireAsync(Policies.ManageSettings);
-            _edit.Validate();
-            await Store.SaveAsync(_edit, _current!.Version, by);
+            var entered = _edit.Normalize();
+            entered.Validate();
+            await Store.SaveAsync(entered, _current!.Version, by);
             await LoadAsync();
-            _message = "Saved. Customers see it on the next page they open.";
+            _message = "The portal settings are saved.";
             _isError = false;
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or UnauthorizedAccessException)

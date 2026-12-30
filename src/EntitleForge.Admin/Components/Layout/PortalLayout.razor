@@ -1,7 +1,5 @@
 @inherits LayoutComponentBase
 @using EntitleForge.Admin.Settings
-@using Microsoft.Extensions.Options
-@inject IOptions<PortalOptions> Options
 @inject SettingsStore Settings
 
 @if (_logoUrl is not null)
@@ -15,7 +13,7 @@
             <a href="portal" class="navbar-brand pe-0 pe-md-3 d-flex align-items-center gap-2">
                 @if (_logoUrl is not null) { <img class="portal-logo" src="@_logoUrl" alt="" /> }
                 else { <Icon Name="certificate" Class="icon-lg text-primary" /> }
-                @Options.Value.Title
+                @Portal.Title
             </a>
             @if (_email is not null)
             {
@@ -33,7 +31,7 @@
         @Body
         <footer class="footer footer-transparent d-print-none">
             <div class="container-xl text-secondary small">
-                @if (Options.Value.SupportEmail is { Length: > 0 } support)
+                @if (Portal.SupportEmail is { Length: > 0 } support)
                 {
                     <span>Need help? Contact <a href="mailto:@support">@support</a>.</span>
                 }
@@ -44,6 +42,7 @@
 
 @code {
     [CascadingParameter] private HttpContext HttpContext { get; set; } = default!;
+    private PortalSettings Portal => PortalSetup.Current(HttpContext);
 
     private string? _email, _style, _logoUrl;
 
