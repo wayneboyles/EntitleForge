@@ -3,12 +3,11 @@
 @attribute [EnableRateLimiting(PortalDefaults.RateLimitPolicy)]
 @inject PortalSignInQueue Queue
 @inject PortalSignInService SignInService
-@inject IOptions<PortalOptions> Options
 @inject NavigationManager Nav
 @inject PortalActivityLog Activity
 @inject ILogger<SignIn> Logger
 
-<PageTitle>Sign in · @Options.Value.Title</PageTitle>
+<PageTitle>Sign in · @Portal.Title</PageTitle>
 
 <div class="page-body">
     <div class="container container-tight py-4">
@@ -20,7 +19,7 @@
                     <h1 class="h2 text-center mb-2">Check your email</h1>
                     <p class="text-secondary text-center mb-4">
                         If <strong>@VerifyInput!.Email</strong> is the address on your licenses, we've sent it a 6-digit code.
-                        It expires in @Options.Value.CodeLifetimeMinutes minutes.
+                        It expires in @Portal.CodeLifetimeMinutes minutes.
                     </p>
 
                     @if (_resent)
@@ -95,6 +94,7 @@
 
 @code {
     [CascadingParameter] private HttpContext HttpContext { get; set; } = default!;
+    private PortalSettings Portal => PortalSetup.Current(HttpContext);
     [SupplyParameterFromForm(FormName = "request")] private RequestModel? RequestInput { get; set; }
     [SupplyParameterFromForm(FormName = "verify")] private VerifyModel? VerifyInput { get; set; }
 
@@ -142,7 +142,7 @@
         var email = PortalSignInService.NormalizeEmail(VerifyInput!.Email);
         if (email is not null && await SignInService.VerifyCodeAsync(email, VerifyInput.Code, HttpContext))
         {
-            await HttpContext.SignInAsync(PortalDefaults.Scheme, PortalSignInService.CreatePrincipal(email));
+            await SignInService.SignInAsync(HttpContext, email);
             await Activity.RecordAsync(PortalActivityKind.SignedIn, email, HttpContext, detail: "With the emailed code");
             Logger.LogInformation("Customer signed in to the portal with a code");
             Nav.NavigateTo("portal");

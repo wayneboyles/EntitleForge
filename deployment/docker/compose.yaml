@@ -20,10 +20,11 @@ services:
       # The database and the signing keys. Back it up. "docker compose down --volumes" deletes it.
       - data:/var/lib/entitleforge
     environment:
-      # Any setting of appsettings.json, with two underscores between its parts. Behind an HTTPS proxy, set at least these.
-      # The first is the range of Docker's own networks, where the proxy's requests come from.
+      # Any setting of appsettings.json, with two underscores between its parts. Behind an HTTPS proxy, set at least the first.
+      # It is the range of Docker's own networks, where the proxy's requests come from.
       # Api__KnownProxies__0: "172.16.0.0/12"
-      # Portal__PublicUrl: "https://licensing.example.com"
+      # For apps that do online license checks. The customer portal's address is set in the app, under Settings.
+      # Api__PublicUrl: "https://licensing.example.com"
       TZ: Etc/UTC
     read_only: true
     tmpfs:

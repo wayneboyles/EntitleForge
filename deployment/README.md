@@ -32,7 +32,7 @@ Then create the first Administrator:
 To **update**, run the install command again. Settings and data are kept.
 
 To change **settings**, edit `/etc/entitleforge/appsettings.json` with `sudo`, then run `sudo systemctl restart entitleforge`.
-Don't edit the files in `/opt/entitleforge`: updates replace them. [Email is set up in the app](#set-up-email).
+Don't edit the files in `/opt/entitleforge`: updates replace them. [Email](#set-up-email) and [the customer portal](#set-up-the-customer-portal) are set up in the app.
 
 To **remove** it, run `sudo apt remove entitleforge` or `sudo dnf remove entitleforge`. The data folder is always kept.
 
@@ -50,8 +50,8 @@ To **remove** it, run `sudo apt remove entitleforge` or `sudo dnf remove entitle
 
 To **update**, run `docker compose pull`, then `docker compose up -d`.
 
-To change **settings**, add them to `environment` in `compose.yaml`, with two underscores between the parts: `Portal:PublicUrl`
-becomes `Portal__PublicUrl`. Then run `docker compose up -d`. [Email is set up in the app](#set-up-email).
+To change **settings**, add them to `environment` in `compose.yaml`, with two underscores between the parts: `Api:PublicUrl`
+becomes `Api__PublicUrl`. Then run `docker compose up -d`. [Email](#set-up-email) and [the customer portal](#set-up-the-customer-portal) are set up in the app.
 
 The customer portal and the API answer only over HTTPS, even on the Docker computer itself: to the app, requests from outside the
 container never look local. [Set up a proxy](#make-it-reachable-from-other-machines) to use them.
@@ -95,7 +95,7 @@ over for Administrators instead: `icacls <folder> /setowner *S-1-5-32-544 /T`.
 Edit `C:\Program Files\EntitleForge\appsettings.Production.json` as an administrator, then run
 `Restart-Service EntitleForge`. Don't edit `appsettings.json`: updates replace it.
 
-Only administrators and the service can read the file. [Email is set up in the app](#set-up-email).
+Only administrators and the service can read the file. [Email](#set-up-email) and [the customer portal](#set-up-the-customer-portal) are set up in the app.
 
 ## Set up email
 
@@ -112,16 +112,24 @@ settings file or environment variable are ignored.
 
 *Settings*, *Status* shows where the data folder, the database and the settings file are on this server.
 
+## Set up the customer portal
+
+Sign in as an Administrator and open *Settings*, *Customer portal*. There you turn the portal on or off, and set its title, public address
+and support address, the limits for signing in, and how often customers can move a license to another machine. Changes apply without a restart.
+
+The settings are kept in the database. Version 0.8.6 copies them there from the settings file and environment variables the first time it
+starts. After that, everything under `Portal` in a settings file or environment variable is ignored, except `Portal:Port`, which reserves
+[a port for the portal](#keep-the-staff-pages-private).
+
 ## Show your brand in the customer portal
 
 Customers see a neutral portal until you add your own logo and color.
 
-1. Sign in as an Administrator and open *Settings*, *Customer portal*.
+1. Sign in as an Administrator and open *Settings*, *Portal branding*.
 2. Choose a logo: PNG, JPEG or WebP, up to 100 KB. It is shown on white.
 3. Pick a color for buttons and links. The preview shows the result.
 4. Save. Customers see it on the next page they open. The button in sign-in emails uses the color too.
 
-The portal's title and the support address shown to customers stay in the settings file, as `Portal:Title` and `Portal:SupportEmail`.
 
 ## Keep the settings in another folder
 
@@ -147,9 +155,6 @@ Add this to the [settings file](#running-entitleforge-on-a-server), then restart
 "Api": {
   "KnownProxies": [ "127.0.0.1", "::1" ],
   "PublicUrl": "https://licensing.example.com"
-},
-"Portal": {
-  "PublicUrl": "https://licensing.example.com"
 }
 ```
 
@@ -160,7 +165,9 @@ Add this to the [settings file](#running-entitleforge-on-a-server), then restart
 - `Api:KnownProxies` also takes a range, such as `172.18.0.0/16`, for a proxy whose address changes. Everything in the range is
   trusted to say who the visitor is, so never use a range that visitors can connect from.
 - `Api:PublicUrl` is where installed apps do their online license checks. It goes into the `ProductLicense.cs` that you generate.
-- `Portal:PublicUrl` is the address customers use. Sign-in emails link to it; without it they contain only the code.
+
+Then open *Settings*, *Customer portal* and enter the same address as *Public address*. Sign-in emails link to it; without it they contain
+only the code.
 
 ### 2. Set up the proxy
 
@@ -173,8 +180,7 @@ licensing.example.com {
 }
 ```
 
-Then run `sudo systemctl reload caddy`. On Windows, keep `caddy.exe` and the `Caddyfile` in a folder that only administrators can
-change, such as `C:\Program Files\Caddy`, and [run Caddy as a service](https://caddyserver.com/docs/running#windows-service).
+Then run `sudo systemctl reload caddy`. On Windows, follow [Caddy on Windows](#caddy-on-windows) instead.
 
 **nginx** needs the headers and WebSockets spelled out. Save this as `/etc/nginx/conf.d/entitleforge.conf`:
 
@@ -212,6 +218,60 @@ On RHEL and Fedora, SELinux blocks nginx from connecting to the app until you ru
 
 **Another proxy** must keep the `Host` header, send `X-Forwarded-For` and `X-Forwarded-Proto`, and allow WebSockets.
 
+#### Caddy on Windows
+
+Caddy does the work of both nginx and Certbot. Ports 80 and 443 must be free: IIS often uses them. Run these commands in PowerShell opened
+with *Run as administrator*.
+
+1. Create a folder that only administrators can change:
+
+   ```powershell
+   New-Item -ItemType Directory "C:\Program Files\Caddy"
+   ```
+
+2. Download Caddy for Windows amd64 from [caddyserver.com](https://caddyserver.com/download) and save it there as `caddy.exe`.
+3. Create the `Caddyfile`, with your own name in it:
+
+   ```powershell
+   @'
+   licensing.example.com {
+       reverse_proxy 127.0.0.1:7080
+   }
+   '@ | Set-Content "C:\Program Files\Caddy\Caddyfile"
+   ```
+
+4. Open the ports in the Windows firewall:
+
+   ```powershell
+   New-NetFirewallRule -DisplayName "Caddy" -Direction Inbound -Protocol TCP -LocalPort 80,443 -Action Allow
+   ```
+
+5. Run Caddy as a service, so it starts with Windows:
+
+   ```powershell
+   New-Service -Name caddy -DisplayName "Caddy" -StartupType Automatic -BinaryPathName '"C:\Program Files\Caddy\caddy.exe" run --config "C:\Program Files\Caddy\Caddyfile"'
+   Start-Service caddy
+   ```
+
+After a change to the `Caddyfile`, run `Restart-Service caddy`. If the site doesn't open, run `Stop-Service caddy` and start Caddy in the
+window to see the error:
+
+```powershell
+& "C:\Program Files\Caddy\caddy.exe" run --config "C:\Program Files\Caddy\Caddyfile"
+```
+
+#### Use your own certificate
+
+For a server that isn't on the internet, or a certificate you bought, name its files in the `Caddyfile`. They must be PEM files, so
+convert a `.pfx` file first. You renew this certificate yourself.
+
+```caddyfile
+licensing.example.com {
+	tls C:/certs/cert.pem C:/certs/key.pem
+	reverse_proxy 127.0.0.1:7080
+}
+```
+
 ### 3. Check it
 
 From another computer, open `https://licensing.example.com/portal`. You should see the customer portal's sign-in page.
@@ -224,8 +284,8 @@ From another computer, open `https://licensing.example.com/portal`. You should s
 
 ### With Docker
 
-Let Caddy run next to EntitleForge. In `compose.yaml`, uncomment the settings that start with `Api__KnownProxies__0` and
-`Portal__PublicUrl`. If installed apps do online license checks, also add `Api__PublicUrl` with the same address. Then add this under
+Let Caddy run next to EntitleForge. In `compose.yaml`, uncomment the setting that starts with `Api__KnownProxies__0`, and enter
+the public address under *Settings*, *Customer portal*. If installed apps do online license checks, also uncomment `Api__PublicUrl`. Then add this under
 `services`:
 
 ```yaml
@@ -241,7 +301,7 @@ Let Caddy run next to EntitleForge. In `compose.yaml`, uncomment the settings th
 ```
 
 Add `caddy:` under `volumes` at the end of the file as well, then run `docker compose up -d`. With a proxy outside Docker, on the same
-computer, uncomment the same two settings and use the examples above. Either way, keep `127.0.0.1` in the `ports` of `entitleforge`.
+computer, uncomment the same settings and use the examples above. Either way, keep `127.0.0.1` in the `ports` of `entitleforge`.
 
 ### Keep the staff pages private
 

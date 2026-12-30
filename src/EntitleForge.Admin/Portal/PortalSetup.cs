@@ -8,6 +8,7 @@ using EntitleForge.Admin.Utils;
 
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -22,14 +23,14 @@ public static class PortalSetup
     /// Adds the customer portal's services.
     /// </summary>
     /// <param name="services">The app's services.</param>
-    /// <param name="configuration">The app's configuration; settings are read from its "Portal" section.</param>
+    /// <param name="configuration">The app's configuration; only the portal's port is read from it.</param>
     /// <returns>The same service collection.</returns>
     public static IServiceCollection AddCustomerPortal(this IServiceCollection services, IConfiguration configuration)
     {
         services.Configure<PortalOptions>(configuration.GetSection("Portal"));
-        var options = configuration.GetSection("Portal").Get<PortalOptions>() ?? new PortalOptions();
 
-        services.TryAddSingleton<SettingsStore>(); // for PortalBranding
+        services.TryAddSingleton<SettingsStore>();
+        services.AddSingleton<PortalSettingsImport>();
         services.AddSingleton<PortalSignInQueue>();
         services.AddSingleton<PortalSignInService>();
         services.AddSingleton<PortalActivityLog>();
@@ -44,7 +45,7 @@ public static class PortalSetup
             o.Cookie.HttpOnly = true;
             o.Cookie.SameSite = SameSiteMode.Lax; // so a link to the portal from an email client arrives signed in
             o.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
-            o.ExpireTimeSpan = TimeSpan.FromHours(options.SessionHours);
+            // How long it lasts is a setting: see PortalSignInService.SignInAsync.
             o.SlidingExpiration = false;
             o.LoginPath = "/portal/sign-in";
             o.AccessDeniedPath = "/portal/sign-in";
@@ -57,10 +58,18 @@ public static class PortalSetup
         services.AddRateLimiter(o =>
         {
             // Form posts only; viewing the pages isn't limited.
-            o.AddPolicy(PortalDefaults.RateLimitPolicy, ctx => HttpMethods.IsPost(ctx.Request.Method)
-                ? RateLimitPartition.GetFixedWindowLimiter(ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-                    _ => new FixedWindowRateLimiterOptions { PermitLimit = options.SignInPostsPerMinute, Window = TimeSpan.FromMinutes(1) })
-                : RateLimitPartition.GetNoLimiter("view"));
+            o.AddPolicy(PortalDefaults.RateLimitPolicy, ctx =>
+            {
+                if (!HttpMethods.IsPost(ctx.Request.Method))
+                {
+                    return RateLimitPartition.GetNoLimiter(("view", 0));
+                }
+
+                // The limit is part of the key, because a limiter that exists keeps the limit it was made with.
+                var limit = Current(ctx).SignInPostsPerMinute;
+                return RateLimitPartition.GetFixedWindowLimiter((ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown", limit),
+                    _ => new FixedWindowRateLimiterOptions { PermitLimit = limit, Window = TimeSpan.FromMinutes(1) });
+            });
             // A message of its own, so the portal's "page not found" page doesn't take its place.
             o.OnRejected = async (context, ct) =>
             {
@@ -81,6 +90,13 @@ public static class PortalSetup
     public static bool IsPortal(HttpContext ctx) => ctx.Request.Path.StartsWithSegments("/portal");
 
     /// <summary>
+    /// Gets the portal settings for this request, which <see cref="UsePublicEndpointGuards"/> read when it came in.
+    /// </summary>
+    /// <param name="ctx">A request for the portal.</param>
+    /// <returns>The settings.</returns>
+    public static PortalSettings Current(HttpContext ctx) => ctx.Features.GetRequiredFeature<PortalSettings>();
+
+    /// <summary>
     /// Middleware that must run early: trusted proxy headers; the API and portal ports serve only the API or the portal;
     /// the portal requires HTTPS from other machines and is never cached.
     /// </summary>
@@ -89,7 +105,8 @@ public static class PortalSetup
     public static WebApplication UsePublicEndpointGuards(this WebApplication app)
     {
         var api = app.Configuration.GetSection("Api").Get<ApiOptions>() ?? new ApiOptions();
-        var portal = app.Configuration.GetSection("Portal").Get<PortalOptions>() ?? new PortalOptions();
+        var portalPort = app.Configuration.GetSection("Portal").Get<PortalOptions>()?.Port;
+        var settings = app.Services.GetRequiredService<SettingsStore>();
         if (api.KnownProxies.Length > 0)
         {
             app.UseForwardedHeaders();
@@ -105,9 +122,10 @@ public static class PortalSetup
             }
 
             var path = ctx.Request.Path;
+            // The portal's port stays reserved while the portal is off: it may be public, and must never serve the staff pages.
             // Ports are checked by the port the connection arrived on, which a caller can't fake (unlike the Host header).
             var port = ctx.Connection.LocalPort;
-            bool onApiPort = api.Port == port, onPortalPort = portal.Enabled && portal.Port == port;
+            bool onApiPort = api.Port == port, onPortalPort = portalPort == port;
             if ((onApiPort || onPortalPort)
                 && !(onApiPort && path.StartsWithSegments("/api"))
                 && !(onPortalPort && (IsPortal(ctx) || IsStyleOrScript(path))))
@@ -118,6 +136,8 @@ public static class PortalSetup
 
             if (IsPortal(ctx))
             {
+                var portal = (await settings.GetAsync<PortalSettings>(ctx.RequestAborted)).Value;
+                ctx.Features.Set(portal);
                 if (!portal.Enabled)
                 {
                     ctx.Response.StatusCode = StatusCodes.Status404NotFound;

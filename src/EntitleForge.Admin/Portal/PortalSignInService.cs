@@ -10,8 +10,8 @@ using EntitleForge.Admin.Data.Entities;
 using EntitleForge.Admin.Email;
 using EntitleForge.Admin.Settings;
 
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Options;
 
 namespace EntitleForge.Admin.Portal;
 
@@ -20,17 +20,14 @@ namespace EntitleForge.Admin.Portal;
 /// </summary>
 /// <param name="dbFactory">Creates database contexts.</param>
 /// <param name="email">Sends the sign-in emails.</param>
-/// <param name="options">Portal settings.</param>
 /// <param name="time">The clock.</param>
 /// <param name="activity">Records portal activity.</param>
-/// <param name="settings">Has the color of the button in the emails.</param>
+/// <param name="settings">Has the portal settings, and the color of the button in the emails.</param>
 /// <param name="logger">The logger.</param>
 public sealed class PortalSignInService(
-    IDbContextFactory<AdminDbContext> dbFactory, IEmailSender email, IOptions<PortalOptions> options, TimeProvider time,
+    IDbContextFactory<AdminDbContext> dbFactory, IEmailSender email, TimeProvider time,
     PortalActivityLog activity, SettingsStore settings, ILogger<PortalSignInService> logger)
 {
-    private PortalOptions O => options.Value;
-
     /// <summary>
     /// Normalizes an email address as typed by a customer.
     /// </summary>
@@ -65,18 +62,32 @@ public sealed class PortalSignInService(
         new(new ClaimsIdentity([new Claim(ClaimTypes.Name, normalizedEmail), new Claim(PortalDefaults.EmailClaim, normalizedEmail)], PortalDefaults.Scheme));
 
     /// <summary>
+    /// Signs a customer in to the portal, for as long as the settings say.
+    /// </summary>
+    /// <param name="http">The request.</param>
+    /// <param name="normalizedEmail">The customer's address, from <see cref="NormalizeEmail"/>.</param>
+    /// <returns>A task that completes when the cookie is added to the response.</returns>
+    public async Task SignInAsync(HttpContext http, string normalizedEmail)
+    {
+        var portal = (await settings.GetAsync<PortalSettings>(http.RequestAborted)).Value;
+        await http.SignInAsync(PortalDefaults.Scheme, CreatePrincipal(normalizedEmail),
+            new AuthenticationProperties { ExpiresUtc = time.GetUtcNow().AddHours(portal.SessionHours) });
+    }
+
+    /// <summary>
     /// Sends a code only when the address belongs to a customer with at least one license, and not more than
-    /// <see cref="PortalOptions.MaxCodesPerEmailPerHour"/> times an hour. Otherwise nothing is sent.
+    /// <see cref="PortalSettings.MaxCodesPerEmailPerHour"/> times an hour. Otherwise nothing is sent.
     /// </summary>
     /// <param name="request">The queued sign-in request.</param>
     /// <param name="ct">Cancels the request.</param>
     /// <returns>A task that completes when the request has been handled.</returns>
     public async Task ProcessAsync(PortalSignInRequest request, CancellationToken ct)
     {
+        var portal = (await settings.GetAsync<PortalSettings>(ct)).Value;
         var now = time.GetUtcNow().UtcDateTime;
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         await db.PortalSignInCodes.Where(c => c.ExpiresUtc < now.AddDays(-1)).ExecuteDeleteAsync(ct);
-        await activity.PruneAsync(O.ActivityRetentionDays, ct);
+        await activity.PruneAsync(portal.ActivityRetentionDays, ct);
 
         if (!await LicensesFor(db, request.Email).AnyAsync(ct))
         {
@@ -86,12 +97,12 @@ public sealed class PortalSignInService(
         }
 
         var sentLastHour = await db.PortalSignInCodes.CountAsync(c => c.Email == request.Email && c.CreatedUtc > now.AddHours(-1), ct);
-        if (sentLastHour >= O.MaxCodesPerEmailPerHour)
+        if (sentLastHour >= portal.MaxCodesPerEmailPerHour)
         {
             logger.LogWarning("Customer portal sign-in for {Email} requested from {From}: hourly limit of {Limit} codes reached; no email sent",
-                Mask(request.Email), request.From, O.MaxCodesPerEmailPerHour);
+                Mask(request.Email), request.From, portal.MaxCodesPerEmailPerHour);
             await activity.RecordAsync(PortalActivityKind.CodeLimitReached, request.Email, null,
-                detail: $"{O.MaxCodesPerEmailPerHour} codes in the last hour; no email sent", ipAddress: request.From, ct: ct);
+                detail: $"{portal.MaxCodesPerEmailPerHour} codes in the last hour; no email sent", ipAddress: request.From, ct: ct);
             return;
         }
 
@@ -105,21 +116,21 @@ public sealed class PortalSignInService(
         db.PortalSignInCodes.Add(new PortalSignInCode
         {
             Email = request.Email, Salt = salt, CodeHash = Hash(salt + code), LinkTokenHash = Hash(token),
-            CreatedUtc = now, ExpiresUtc = now.AddMinutes(O.CodeLifetimeMinutes), RequestedFrom = request.From,
+            CreatedUtc = now, ExpiresUtc = now.AddMinutes(portal.CodeLifetimeMinutes), RequestedFrom = request.From,
         });
         await db.SaveChangesAsync(ct);
 
         // The link only ever uses the configured address. The address of the request comes from the Host header, which the
         // sender chooses: a customer could be emailed a link that hands their sign-in to someone else's server.
-        var link = string.IsNullOrWhiteSpace(O.PublicUrl) ? null : $"{O.PublicUrl.Trim().TrimEnd('/')}/portal/sign-in/link?token={token}";
+        var link = string.IsNullOrWhiteSpace(portal.PublicUrl) ? null : $"{portal.PublicUrl.Trim().TrimEnd('/')}/portal/sign-in/link?token={token}";
         var branding = (await settings.GetAsync<PortalBranding>(ct)).Value;
-        await email.SendAsync(BuildEmail(request.Email, code, link, branding.ButtonColors()), ct);
+        await email.SendAsync(BuildEmail(portal, request.Email, code, link, branding.ButtonColors()), ct);
         logger.LogInformation("Customer portal sign-in code sent to {Email} (requested from {From})", Mask(request.Email), request.From);
         await activity.RecordAsync(PortalActivityKind.CodeSent, request.Email, null, ipAddress: request.From, ct: ct);
     }
 
     /// <summary>
-    /// Checks a typed code. Each code allows <see cref="PortalOptions.MaxAttemptsPerCode"/> tries in total.
+    /// Checks a typed code. Each code allows <see cref="PortalSettings.MaxAttemptsPerCode"/> tries in total.
     /// </summary>
     /// <param name="normalizedEmail">The address the code was sent to, from <see cref="NormalizeEmail"/>.</param>
     /// <param name="typed">The code as typed; anything but digits is ignored.</param>
@@ -145,7 +156,7 @@ public sealed class PortalSignInService(
         }
 
         // Take an attempt before comparing, in one atomic update, so parallel guesses can't exceed the limit.
-        var max = O.MaxAttemptsPerCode;
+        var max = (await settings.GetAsync<PortalSettings>(ct)).Value.MaxAttemptsPerCode;
         var reserved = await db.PortalSignInCodes
             .Where(c => c.Id == row.Id && c.UsedUtc == null && c.ExpiresUtc > now && c.Attempts < max)
             .ExecuteUpdateAsync(s => s.SetProperty(c => c.Attempts, c => c.Attempts + 1), ct);
@@ -200,10 +211,10 @@ public sealed class PortalSignInService(
     /// </summary>
     private static string Mask(string address) => address.IndexOf('@') is > 0 and var at ? $"{address[0]}***{address[at..]}" : "***";
 
-    private EmailMessage BuildEmail(string to, string code, string? link, (string Background, string Text) button)
+    private static EmailMessage BuildEmail(PortalSettings portal, string to, string code, string? link, (string Background, string Text) button)
     {
-        var title = O.Title;
-        var minutes = O.CodeLifetimeMinutes;
+        var title = portal.Title;
+        var minutes = portal.CodeLifetimeMinutes;
         var linkText = link is null ? "" : $" You can also sign in with this link:\n{link}";
         var text = $"""
             Your sign-in code for {title} is:

@@ -3,6 +3,7 @@ using System.Net;
 using EntitleForge.Admin.Api;
 using EntitleForge.Admin.Data;
 using EntitleForge.Admin.Portal;
+using EntitleForge.Admin.Tests.Fakes;
 using EntitleForge.Admin.Utils;
 
 using Microsoft.AspNetCore.Builder;
@@ -19,9 +20,60 @@ namespace EntitleForge.Admin.Tests.Portal;
 /// Tests for <see cref="PortalSetup.UsePublicEndpointGuards"/> over real connections, which all come from this machine
 /// as they do from a proxy installed on it.
 /// </summary>
-public class PublicEndpointGuardsTests
+public sealed class PublicEndpointGuardsTests : IAsyncLifetime
 {
+    private SettingsDatabase _database = null!;
+
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    /// <summary>
+    /// Creates the database with the portal's settings.
+    /// </summary>
+    /// <returns>A task that completes when the database is ready.</returns>
+    public async ValueTask InitializeAsync() => _database = await SettingsDatabase.CreateAsync();
+
+    /// <summary>
+    /// Closes the database.
+    /// </summary>
+    /// <returns>A task that completes when it is closed.</returns>
+    public ValueTask DisposeAsync() => _database.DisposeAsync();
+
+    /// <summary>
+    /// Turning the portal off, or HTTPS on or off, applies to the next request.
+    /// </summary>
+    [Fact]
+    public async Task Changed_settings_apply_without_a_restart()
+    {
+        await using var app = await StartAsync(knownProxy: "127.0.0.1");
+        Assert.Equal(HttpStatusCode.BadRequest, (await GetAsync(app, "/portal", "203.0.113.9", "http")).StatusCode);
+
+        await _database.Store.SaveAsync(new PortalSettings { RequireHttps = false }, 0, "alice");
+        Assert.Equal(HttpStatusCode.OK, (await GetAsync(app, "/portal", "203.0.113.9", "http")).StatusCode);
+
+        await _database.Store.SaveAsync(new PortalSettings { Enabled = false }, 1, "alice");
+        Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(app, "/portal", "203.0.113.9", "https")).StatusCode);
+    }
+
+    /// <summary>
+    /// The portal's own port never serves the staff pages, also not while the portal is off.
+    /// </summary>
+    /// <param name="enabled">Whether the portal is on.</param>
+    /// <param name="portal">What the portal answers.</param>
+    [Theory]
+    [InlineData(true, HttpStatusCode.OK)]
+    [InlineData(false, HttpStatusCode.NotFound)]
+    public async Task The_portal_port_never_serves_staff_pages(bool enabled, HttpStatusCode portal)
+    {
+        await _database.Store.SaveAsync(new PortalSettings { Enabled = enabled }, 0, "alice");
+        using var free = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
+        free.Start();
+        var port = ((IPEndPoint)free.LocalEndpoint).Port;
+        free.Stop();
+        await using var app = await StartAsync(knownProxy: null, port);
+
+        Assert.Equal(portal, (await GetAsync(app, "/portal")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(app, "/local")).StatusCode);
+    }
 
     /// <summary>
     /// The portal works over HTTP for a browser on this machine.
@@ -99,19 +151,25 @@ public class PublicEndpointGuardsTests
         Assert.Equal("False", await ReadAsync(await GetAsync(app, "/local", "127.0.0.1, 203.0.113.9", "https")));
     }
 
-    private static async Task<WebApplication> StartAsync(string? knownProxy)
+    private async Task<WebApplication> StartAsync(string? knownProxy, int? portalPort = null)
     {
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
-        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.WebHost.UseUrls($"http://127.0.0.1:{portalPort ?? 0}");
         if (knownProxy is not null)
         {
             builder.Configuration.AddInMemoryCollection([new("Api:KnownProxies:0", knownProxy)]);
         }
 
+        if (portalPort is not null)
+        {
+            builder.Configuration.AddInMemoryCollection([new("Portal:Port", portalPort.ToString())]);
+        }
+
         // The API's key authentication needs these to start. No test sends a key, so the database is never opened.
         builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddDbContextFactory<AdminDbContext>(o => o.UseSqlite("Data Source=:memory:"));
+        builder.Services.AddSingleton(_database.Store);
         builder.Services.AddLicenseApi(builder.Configuration);
         var app = builder.Build();
         app.UsePublicEndpointGuards();

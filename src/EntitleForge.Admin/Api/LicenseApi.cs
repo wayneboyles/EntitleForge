@@ -8,12 +8,12 @@ using EntitleForge.Admin.Data;
 using EntitleForge.Admin.Data.Entities;
 using EntitleForge.Admin.Portal;
 using EntitleForge.Admin.Services;
+using EntitleForge.Admin.Settings;
 using EntitleForge.Keys;
 
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Options;
 
 using IPNetwork = System.Net.IPNetwork;
 
@@ -126,9 +126,9 @@ public static class LicenseApi
 
     private static async Task<IResult> IssueAsync(
         IssueLicenseApiRequest body, ClaimsPrincipal user, IDbContextFactory<AdminDbContext> dbFactory, LicenseIssuer issuer,
-        TimeProvider time, ILoggerFactory loggers, IOptions<PortalOptions> portalOptions)
+        TimeProvider time, ILoggerFactory loggers, SettingsStore settings)
     {
-        var portal = portalOptions.Value;
+        var portal = (await settings.GetAsync<PortalSettings>()).Value;
         var errors = new Dictionary<string, string[]>();
         if (string.IsNullOrWhiteSpace(body.Product))
         {
@@ -295,9 +295,9 @@ public static class LicenseApi
         catch (InvalidOperationException ex) { return Problem(409, "Can't issue", ex.Message); }
     }
 
-    private static async Task<IResult> GetAsync(Guid id, ClaimsPrincipal user, IDbContextFactory<AdminDbContext> dbFactory, IOptions<PortalOptions> portalOptions)
+    private static async Task<IResult> GetAsync(Guid id, ClaimsPrincipal user, IDbContextFactory<AdminDbContext> dbFactory, SettingsStore settings)
     {
-        var portal = portalOptions.Value;
+        var portal = (await settings.GetAsync<PortalSettings>()).Value;
         await using var db = await dbFactory.CreateDbContextAsync();
         var dto = await LoadDtoAsync(portal, db, id);
         // A license of a product the key may not use is reported as missing, so its existence isn't revealed.
@@ -306,9 +306,9 @@ public static class LicenseApi
 
     private static async Task<IResult> FindAsync(
         [FromQuery] string? externalReference, [FromQuery] string? customerEmail, ClaimsPrincipal user, IDbContextFactory<AdminDbContext> dbFactory,
-        IOptions<PortalOptions> portalOptions)
+        SettingsStore settings)
     {
-        var portal = portalOptions.Value;
+        var portal = (await settings.GetAsync<PortalSettings>()).Value;
         if (string.IsNullOrWhiteSpace(externalReference) && string.IsNullOrWhiteSpace(customerEmail))
         {
             return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["query"] = ["Give externalReference or customerEmail."] });
@@ -343,9 +343,9 @@ public static class LicenseApi
     }
 
     private static async Task<IResult> RevokeAsync(Guid id, RevokeApiRequest? body, ClaimsPrincipal user, IDbContextFactory<AdminDbContext> dbFactory, LicenseIssuer issuer,
-        IOptions<PortalOptions> portalOptions)
+        SettingsStore settings)
     {
-        var portal = portalOptions.Value;
+        var portal = (await settings.GetAsync<PortalSettings>()).Value;
         await using var db = await dbFactory.CreateDbContextAsync();
         var lic = await db.Licenses.AsNoTracking().SingleOrDefaultAsync(l => l.Id == id);
         if (lic is null || !user.CanUseProduct(lic.ProductId))
@@ -370,7 +370,7 @@ public static class LicenseApi
 
     // ----- helpers -----
 
-    private static async Task<LicenseDto?> LoadDtoAsync(PortalOptions portal, AdminDbContext db, Guid id)
+    private static async Task<LicenseDto?> LoadDtoAsync(PortalSettings portal, AdminDbContext db, Guid id)
     {
         var l = await db.Licenses.AsNoTracking().Include(x => x.Customer)
             .Include(x => x.Product).ThenInclude(p => p.Editions)

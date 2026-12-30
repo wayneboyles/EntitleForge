@@ -31,7 +31,7 @@ public sealed class PortalSignInEmailTests : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         await _connection.OpenAsync(Ct);
-        await using var services = CreateServices(publicUrl: null);
+        await using var services = CreateServices();
         await using var db = await services.GetRequiredService<IDbContextFactory<AdminDbContext>>().CreateDbContextAsync(Ct);
         await db.Database.MigrateAsync(Ct);
         db.Licenses.Add(new IssuedLicense
@@ -52,7 +52,7 @@ public sealed class PortalSignInEmailTests : IAsyncLifetime
     /// <summary>
     /// Without a configured address there is no address to trust, so the email has the code and no link.
     /// </summary>
-    /// <param name="publicUrl">The Portal:PublicUrl setting.</param>
+    /// <param name="publicUrl">The portal's public address.</param>
     [Theory]
     [InlineData(null)]
     [InlineData(" ")]
@@ -74,6 +74,7 @@ public sealed class PortalSignInEmailTests : IAsyncLifetime
         var message = await RequestCodeAsync("https://licensing.example.com/");
 
         Assert.Contains("\nhttps://licensing.example.com/portal/sign-in/link?token=", message.TextBody);
+        Assert.Contains("Acme licenses", message.Subject);
         Assert.Contains("href=\"https://licensing.example.com/portal/sign-in/link?token=", message.HtmlBody);
     }
 
@@ -83,7 +84,7 @@ public sealed class PortalSignInEmailTests : IAsyncLifetime
     [Fact]
     public async Task The_button_uses_the_portal_color()
     {
-        await using (var services = CreateServices(publicUrl: null))
+        await using (var services = CreateServices())
         {
             await services.GetRequiredService<SettingsStore>().SaveAsync(new PortalBranding { AccentColor = "#0F766E" }, version: 0, by: "test");
         }
@@ -95,12 +96,13 @@ public sealed class PortalSignInEmailTests : IAsyncLifetime
 
     private async Task<EmailMessage> RequestCodeAsync(string? publicUrl)
     {
-        await using var services = CreateServices(publicUrl);
+        await using var services = CreateServices();
+        await services.GetRequiredService<SettingsStore>().SaveAsync(new PortalSettings { PublicUrl = publicUrl, Title = "Acme licenses" }, version: 0, by: "test");
         await services.GetRequiredService<PortalSignInService>().ProcessAsync(new PortalSignInRequest(Customer, "203.0.113.9"), Ct);
         return Assert.Single(_email.Sent);
     }
 
-    private ServiceProvider CreateServices(string? publicUrl) => new ServiceCollection()
+    private ServiceProvider CreateServices() => new ServiceCollection()
         .AddLogging()
         .AddSingleton(TimeProvider.System)
         .AddDbContextFactory<AdminDbContext>(o => o.UseSqlite(_connection))
@@ -109,6 +111,5 @@ public sealed class PortalSignInEmailTests : IAsyncLifetime
         .AddSingleton<SettingsStore>()
         .AddSingleton<PortalActivityLog>()
         .AddSingleton<PortalSignInService>()
-        .Configure<PortalOptions>(o => o.PublicUrl = publicUrl)
         .BuildServiceProvider();
 }
