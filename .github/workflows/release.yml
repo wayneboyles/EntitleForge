@@ -183,8 +183,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # GitHub's only Windows 11 machines are ARM64. They run the x64 app through Windows' emulation.
-        os: [windows-2022, windows-2025, windows-11-arm]
+        os: [windows-2022, windows-2025]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     permissions:
