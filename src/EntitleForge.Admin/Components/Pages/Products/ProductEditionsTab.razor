@@ -12,11 +12,12 @@
         <p class="text-secondary small">
             An edition is a named bundle of features that you pick when issuing a key, e.g. Standard and Pro.
             "All features" editions also unlock features added later. Fixed editions unlock exactly the features ticked.
+            An edition can also have its own values for the product's <a href="products/@Product.Id/limits">limits</a>.
         </p>
     </div>
     <div class="table-responsive">
         <table class="table table-vcenter card-table">
-            <thead><tr><th class="w-1">Code</th><th>Name</th><th>Includes</th><th>Status</th><th class="w-1"></th></tr></thead>
+            <thead><tr><th class="w-1">Code</th><th>Name</th><th>Includes</th><th>Limits</th><th>Status</th><th class="w-1"></th></tr></thead>
             <tbody>
                 @foreach (var e in Product.Editions)
                 {
@@ -24,6 +25,7 @@
                         <td>@e.Code</td>
                         <td>@e.Name</td>
                         <td class="text-secondary">@ProductService.DescribeFeatures(e.EffectiveMask, Product.Features)</td>
+                        <td class="text-secondary">@ProductService.DescribeLimits(e, Product.Limits)</td>
                         <td>@if (e.IsRetired) { <span class="badge bg-secondary-lt">retired</span> } else { <span class="badge bg-success-lt">offered</span> }</td>
                         <td><AuthorizeView Policy="@Policies.ManageCatalog" Context="auth"><button class="btn btn-sm" @onclick="() => Edit(e)"><Icon Name="pencil" /> Edit</button></AuthorizeView></td>
                     </tr>
@@ -56,6 +58,17 @@
                     @if (!ed.IncludesAllFeatures) { <div class="ms-4"><FeaturePicker Features="Product.Features" @bind-Mask="ed.FeatureMask" /></div> }
                 </div>
             </div>
+            @foreach (var l in Product.Limits.Where(l => !l.IsRetired))
+            {
+                <div class="mb-3 row">
+                    <label class="col-md-3 col-form-label" for="e-limit-@l.Id">@l.Name</label>
+                    <div class="col">
+                        <input id="e-limit-@l.Id" class="form-control" placeholder="@($"{LimitValue.Format(l.DefaultValue)} (default)")"
+                               value="@_limits.GetValueOrDefault(l.Id)" @onchange="a => _limits[l.Id] = a.Value?.ToString()" />
+                        <small class="form-hint">A whole number or "unlimited". Leave it empty for the default.</small>
+                    </div>
+                </div>
+            }
             <div class="row">
                 <span class="col-md-3 col-form-label">Retired</span>
                 <div class="col pt-md-2">
@@ -76,7 +89,7 @@
 
 @code {
     /// <summary>
-    /// The product, with its features and editions loaded.
+    /// The product, with its features, limits and editions loaded.
     /// </summary>
     [Parameter, EditorRequired] public Product Product { get; set; } = null!;
     /// <summary>
@@ -86,12 +99,15 @@
 
     private ProductEdition? _editing;
     private string? _error;
+    // What is entered for each limit, by id. Retired limits are in it too, so that saving keeps their values.
+    private Dictionary<byte, string?> _limits = [];
 
-    private void New() { _error = null; _editing = new ProductEdition { ProductId = Product.Id }; }
+    private void New() { _error = null; _limits = []; _editing = new ProductEdition { ProductId = Product.Id }; }
 
     private void Edit(ProductEdition e)
     {
         _error = null;
+        _limits = e.Limits.ToDictionary(l => l.LimitId, l => (string?)LimitValue.Format(l.Value));
         _editing = new ProductEdition { ProductId = e.ProductId, Code = e.Code, Name = e.Name, IncludesAllFeatures = e.IncludesAllFeatures, FeatureMask = e.FeatureMask, IsRetired = e.IsRetired };
     }
 
@@ -100,6 +116,10 @@
         try
         {
             await Me.RequireAsync(Policies.ManageCatalog);
+            _editing!.Limits = [.. _limits
+                .Select(l => (Id: l.Key, Value: LimitValue.Parse(l.Value)))
+                .Where(l => l.Value is not null)
+                .Select(l => new ProductEditionLimit { LimitId = l.Id, Value = l.Value!.Value })];
             await ProductSvc.SaveEditionAsync(_editing!);
             _editing = null; _error = null;
             await Changed.InvokeAsync();

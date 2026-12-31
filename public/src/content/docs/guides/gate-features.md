@@ -58,6 +58,8 @@ To choose rather than fail, use [`IsEnabled`](xref:EntitleForge.Hosting.LicenseS
 var limit = license.IsEnabled(Feature.Analytics) ? 365 : 30;
 ```
 
+To allow a number that depends on the edition, use a [limit](limits.md).
+
 ## Blazor pages
 
 ```razor

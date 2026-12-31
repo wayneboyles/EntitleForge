@@ -50,8 +50,8 @@ dotnet ef migrations has-pending-model-changes --project src/EntitleForge.Admin
 
 ### How a license flows
 
-1. Admin defines a product (features = bits, editions = feature masks) with its own ECDSA P-256 signing keys. Private keys are stored encrypted with Data Protection, so a database restored without its `dp-keys/` folder cannot sign licenses.
-2. `ClientCodeGenerator` emits `ProductLicense.cs` for the product's app: a `Feature` flags enum and a `LicensedProduct` holding only public keys. The app passes it to `AddLicensing(...)`. Changes to `LicensedProduct`, `LicensedFeature` or `OnlineLicenseCheck` must be matched in this generator, which builds the source as strings.
+1. Admin defines a product (features = bits, editions = feature masks, limits = numbers with a value per edition) with its own ECDSA P-256 signing keys. Private keys are stored encrypted with Data Protection, so a database restored without its `dp-keys/` folder cannot sign licenses.
+2. `ClientCodeGenerator` emits `ProductLicense.cs` for the product's app: a `Feature` flags enum, a `Limit` enum if the product has limits, and a `LicensedProduct` holding only public keys. The app passes it to `AddLicensing(...)`. Changes to `LicensedProduct`, `LicensedFeature`, `LicensedLimit` or `OnlineLicenseCheck` must be matched in this generator, which builds the source as strings.
 3. `LicenseIssuer` signs a `LicenseData` through `LicenseKeyCodec`. With `CustomerRegistersMachine`, the key stays empty until a machine is registered in the portal.
 4. In the app, `LicenseValidator` checks a key statelessly. `LicenseService` (singleton) adds the stateful rules: sealed on-disk store, clock rollback detection, online verdicts and grace period. `LicenseMonitor` re-checks on a timer.
 5. If the product has online checks on, the app calls the anonymous `POST /api/v1/licenses/check`. The answer is signed with the product's key and carries the request's nonce. Any failure or unverifiable answer counts as "no answer", so the grace period applies. Without online checks, revoking a license does not disable an installed key.
@@ -70,7 +70,8 @@ dotnet ef migrations has-pending-model-changes --project src/EntitleForge.Admin
 Shipped apps and issued keys depend on these:
 
 - The `LicenseKeyCodec` binary layout is versioned by byte 0. Keys without flags must still be written as version 2, byte for byte. Add a version rather than changing one.
-- Feature bits and keys, and edition codes, are permanent. Retire them; never reuse or renumber.
+- Feature bits and keys, and edition codes, are permanent. Retire them; never reuse or renumber. Limit ids too.
+- Limit values are only in the generated file, by edition code, never in the key. A product without limits must generate a file without any mention of them, so it compiles with older packages.
 - `Product.Code` scopes the Machine ID and names the license folder, so changing it breaks machine-bound keys.
 - Do not "fix" legacy-looking crypto strings: the Data Protection purpose `LicenseAdmin.SigningKeys.v1`, the application name `EntitleForge.Admin`, and the signing domain `applicensing/license-check/v1` in `LicenseCheckSigning`.
 

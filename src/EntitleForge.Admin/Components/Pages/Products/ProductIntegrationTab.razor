@@ -41,8 +41,8 @@
             </div>
             <div class="card-body">
                 <p class="text-secondary small">
-                    Holds the <code>Feature</code> enum and the product's definition: its id, code, edition and feature names and the public keys the app trusts.
-                    Regenerate it whenever you change features, editions or signing keys. It contains nothing secret.
+                    Holds the <code>Feature</code> enum and the product's definition: its id, code, edition and feature names, limits and the public keys the app trusts.
+                    Regenerate it whenever you change features, limits, editions or signing keys. It contains nothing secret.
                 </p>
                 <textarea class="form-control code-box" rows="22" readonly aria-label="Generated code">@_code</textarea>
             </div>
@@ -64,6 +64,11 @@
                         also keep <code>AuthorizeRouteView</code>, inside <code>&lt;Found&gt;</code>.</li>
                     <li class="step-item">Gate pages with <code>@@attribute [RequiresFeature(Feature.X)]</code>, sections with <code>&lt;FeatureGate&gt;</code>
                         and APIs with <code>.RequireFeature(Feature.X)</code> (namespace <code>EntitleForge.AspNetCore</code>).</li>
+                    @if (Product.Limits.Any(l => !l.IsRetired))
+                    {
+                        <li class="step-item">Get a limit with <code>license.GetLimit(Limit.X)</code> and compare it with what is in use. Limits need
+                            version 0.9.0 or later of the <code>EntitleForge</code> packages.</li>
+                    }
                     <li class="step-item">The license file goes in a folder named after the product code (<code>%ProgramData%\@Product.Code</code> or <code>/var/lib/@Product.Code</code>),
                         so several products on one server never share a license.</li>
                 </ul>

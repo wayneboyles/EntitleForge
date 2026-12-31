@@ -154,6 +154,20 @@ public sealed class LicensedProductTests : IDisposable
         Assert.Equal("Edition 9", product.EditionName(9));
     }
 
+    /// <summary>
+    /// Negative and repeated limits are refused at startup.
+    /// </summary>
+    [Fact]
+    public void Validate_checks_the_limits()
+    {
+        var limit = new LicensedLimit(TestLimit.MaxChecks, "Max Checks", 10);
+
+        AssertValidity(true, Product(limits: [limit]));
+        AssertValidity(false, Product(limits: [limit, limit]));
+        AssertValidity(false, Product(limits: [limit with { DefaultValue = -1 }]));
+        AssertValidity(false, Product(limits: [limit with { Editions = new Dictionary<byte, long> { [2] = -1 } }]));
+    }
+
     private static void AssertValidity(bool isValid, LicensedProduct product)
     {
         if (isValid)
@@ -168,11 +182,13 @@ public sealed class LicensedProductTests : IDisposable
 
     private LicensedProduct ProductTrusting(byte[] key) => Product(trustedKeys: new Dictionary<byte, byte[]> { [1] = key });
 
-    private LicensedProduct Product(ushort productId = 1, string name = "Acme", string code = "acme", IReadOnlyDictionary<byte, byte[]>? trustedKeys = null) => new()
+    private LicensedProduct Product(ushort productId = 1, string name = "Acme", string code = "acme", IReadOnlyDictionary<byte, byte[]>? trustedKeys = null,
+        IReadOnlyList<LicensedLimit>? limits = null) => new()
     {
         ProductId = productId,
         Name = name,
         Code = code,
+        Limits = limits ?? [],
         TrustedKeys = trustedKeys ?? _vendor.CreateProduct().TrustedKeys,
     };
 }

@@ -23,6 +23,8 @@ The contents are signed, not encrypted. Anyone with the key can read them, but a
 
 Your app decides by **features**, not by edition. Two customers with the same edition can have different features.
 
+The edition does set the [limits](limits.md), such as how many checks a customer may create. Their values are in your app, not in the key.
+
 ## What your app checks
 
 When a key is entered, at startup, and then every hour, the app checks:

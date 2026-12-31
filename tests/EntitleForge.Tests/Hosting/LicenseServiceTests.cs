@@ -58,6 +58,55 @@ public sealed class LicenseServiceTests : IDisposable
     }
 
     /// <summary>
+    /// A limit follows the license's edition, falls back to its default, and is 0 without a license.
+    /// </summary>
+    [Fact]
+    public void GetLimit_follows_the_edition()
+    {
+        Assert.Equal(0, Service.GetLimit(TestLimit.MaxChecks));
+
+        Service.Activate(_app.Vendor.Issue(TestVendor.CreateLicense() with { Edition = 1 }));
+        Assert.Equal(10, Service.GetLimit(TestLimit.MaxChecks));
+
+        Service.Activate(_app.Vendor.Issue(TestVendor.CreateLicense() with { Edition = 2 }));
+        Assert.Equal(50, Service.GetLimit(TestLimit.MaxChecks));
+        Assert.Equal(5, Service.GetLimit(TestLimit.MaxUsers));
+
+        Service.Activate(_app.Vendor.Issue(TestVendor.CreateLicense() with { Edition = 3 }));
+        Assert.Equal(LicensedLimit.Unlimited, Service.GetLimit(TestLimit.MaxChecks));
+
+        // An edition added after this build shipped.
+        Service.Activate(_app.Vendor.Issue(TestVendor.CreateLicense() with { Edition = 9 }));
+        Assert.Equal(10, Service.GetLimit(TestLimit.MaxChecks));
+    }
+
+    /// <summary>
+    /// An expired license allows nothing, although its details can still be shown.
+    /// </summary>
+    [Fact]
+    public void GetLimit_is_0_after_the_license_expires()
+    {
+        Service.Activate(_app.Vendor.Issue(TestVendor.CreateLicense(expires: FakeTime.Start.AddDays(1)) with { Edition = 2 }));
+        Assert.Equal(50, Service.GetLimit(TestLimit.MaxChecks));
+
+        _app.Time.Now = FakeTime.Start.AddDays(2);
+        Service.Refresh();
+
+        Assert.NotNull(Service.Current.License);
+        Assert.Equal(0, Service.GetLimit(TestLimit.MaxChecks));
+    }
+
+    /// <summary>
+    /// A value that isn't one of the product's limits is a mistake in the app, with or without a license.
+    /// </summary>
+    [Fact]
+    public void GetLimit_refuses_an_unknown_limit()
+    {
+        Assert.Throws<ArgumentException>(() => Service.GetLimit((TestLimit)99));
+        Assert.Throws<ArgumentException>(() => Service.GetLimit(TestFeature.Reports));
+    }
+
+    /// <summary>
     /// A bad key leaves the active license alone.
     /// </summary>
     [Fact]
