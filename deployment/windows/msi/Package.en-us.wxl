@@ -2,6 +2,26 @@
 <WixLocalization Culture="en-US" xmlns="http://wixtoolset.org/schemas/v4/wxl">
 	<String Id="FatalErrorDescription1" Overridable="no" Value="Setup stopped and undid its changes. To see why, open Event Viewer, Windows Logs, Application, and look for the source EntitleForge or MsiInstaller." />
 
+	<String Id="ExitText" Value="On a new install the browser asks for a setup code. To see it, open the Start menu, EntitleForge, Show setup code." />
+	<String Id="ExitTextCaddy" Value="The site is https://[CADDYNAME]/portal. A certificate from Let's Encrypt can take a minute. The browser asks for a setup code on a new install: open the Start menu, EntitleForge, Show setup code." />
+
+	<String Id="CaddyTitle" Value="[ProductName] Setup" />
+	<String Id="CaddyHeading" Value="{\WixUI_Font_Title}Install Caddy" />
+	<String Id="CaddyDescription" Value="A web server that makes EntitleForge reachable over HTTPS" />
+	<String Id="CaddyInstall" Value="&amp;Install Caddy, so that customers and installed apps can reach this server" />
+	<String Id="CaddyName" Value="Public name:" />
+	<String Id="CaddyNameHint" Value="Such as licensing.example.com. It must already point to this server." />
+	<String Id="CaddyStaff" Value="Make the &amp;staff pages public too, not only the customer portal and the API" />
+	<String Id="CaddyAutomatic" Value="Get a &amp;free certificate from Let's Encrypt, and renew it automatically" />
+	<String Id="CaddyOwn" Value="Use my &amp;own certificate (PEM files)" />
+	<String Id="CaddyCertificate" Value="Certificate:" />
+	<String Id="CaddyKey" Value="Key:" />
+	<String Id="CaddyBrowseCertificate" Value="B&amp;rowse..." />
+	<String Id="CaddyBrowseKey" Value="Bro&amp;wse..." />
+	<String Id="CaddyPorts" Value="Setup opens ports 80 and 443 in Windows Firewall. Your router must let them through too." />
+	<String Id="CaddyManaged" Value="Caddy is already set up for [CADDYADDRESS]. Setup updates it if needed and keeps its configuration." />
+	<String Id="CaddyForeign" Value="This computer already has Caddy, and EntitleForge didn't install it. Setup leaves it alone.&#13;&#10;&#13;&#10;To serve EntitleForge with it, add a site to your Caddyfile, as the server guide describes." />
+
 	<String Id="ProductName" Overridable="no" Value="EntitleForge" />
 	<String Id="Manufacturer" Overridable="no" Value="Wayne Boyles" />
 	

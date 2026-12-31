@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Runtime.Versioning;
 using System.Security.AccessControl;
 using System.Security.Principal;
@@ -20,8 +19,6 @@ public static class WindowsDataFolder
     /// The command line option.
     /// </summary>
     public const string Option = "--prepare-data-folder";
-
-    private const string EventSource = "EntitleForge";
 
     private static readonly SecurityIdentifier System = new(WellKnownSidType.LocalSystemSid, null);
 
@@ -46,22 +43,12 @@ public static class WindowsDataFolder
     {
         try
         {
-            Prepare(path, [System, Administrators, TrustedInstaller, Service]);
+            Prepare(path, Service);
             return 0;
         }
         catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
         {
-            var message = $"EntitleForge was not installed. {ex.Message}";
-            Console.Error.WriteLine(message);
-            try
-            {
-                EventLog.WriteEntry(EventSource, message, EventLogEntryType.Error);
-            }
-            catch (Exception logError) when (logError is InvalidOperationException or ArgumentException or global::System.Security.SecurityException)
-            {
-                // The installer's own log has the message too.
-            }
-
+            InstallerLog.Error($"EntitleForge was not installed. {ex.Message}");
             return 1;
         }
     }
@@ -70,10 +57,11 @@ public static class WindowsDataFolder
     /// Creates the folder, or takes over one that only trusted accounts could have made.
     /// </summary>
     /// <param name="path">The data folder.</param>
-    /// <param name="trusted">The accounts that may own it, the folders above it, and everything in it.</param>
+    /// <param name="service">The account of the service that uses it.</param>
     /// <exception cref="InvalidOperationException">Something belongs to another account, or is a link.</exception>
-    public static void Prepare(string path, IReadOnlyCollection<SecurityIdentifier> trusted)
+    public static void Prepare(string path, SecurityIdentifier service)
     {
+        SecurityIdentifier[] trusted = [System, Administrators, TrustedInstaller, service];
         var folder = new DirectoryInfo(path);
         CheckTrusted(folder, trusted);
 
@@ -82,7 +70,7 @@ public static class WindowsDataFolder
         security.SetOwner(Administrators);
         Allow(security, System, FileSystemRights.FullControl);
         Allow(security, Administrators, FileSystemRights.FullControl);
-        Allow(security, Service, FileSystemRights.Modify);
+        Allow(security, service, FileSystemRights.Modify);
 
         folder.Refresh();
         if (folder.Exists)
@@ -148,8 +136,8 @@ public static class WindowsDataFolder
         var owner = (SecurityIdentifier)security.GetOwner(typeof(SecurityIdentifier))!;
         if (!trusted.Contains(owner))
         {
-            throw new InvalidOperationException($"'{item.FullName}' belongs to {NameOf(owner)}, who could keep access to the licenses and "
-                + "signing keys. Look at what it is, move it away and install again.");
+            throw new InvalidOperationException($"'{item.FullName}' belongs to {NameOf(owner)}, who could keep access to the keys in "
+                + "it. Look at what it is, move it away and install again.");
         }
     }
 

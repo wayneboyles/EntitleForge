@@ -1,4 +1,5 @@
 using EntitleForge.Admin.Api;
+using EntitleForge.Admin.Caddy;
 using EntitleForge.Admin.Components;
 using EntitleForge.Admin.Components.Account;
 using EntitleForge.Admin.Data;
@@ -22,6 +23,9 @@ var builder = WebApplication.CreateBuilder(new WebApplicationOptions
     ContentRootPath = PathUtils.GetContentRoot()
 });
 
+// Settings the Windows installer wrote for the web server in front of the app.
+ExternalSettings.AddCaddy(builder.Configuration, builder.Environment.ContentRootPath);
+
 // Settings an installer keeps outside the app's folder. Must run before anything reads the settings.
 ExternalSettings.Add(builder.Configuration, builder.Environment.ContentRootPath);
 
@@ -29,6 +33,12 @@ ExternalSettings.Add(builder.Configuration, builder.Environment.ContentRootPath)
 if (OperatingSystem.IsWindows() && args.Contains(WindowsDataFolder.Option))
 {
     Environment.ExitCode = WindowsDataFolder.Run(PathUtils.FindDataPath(builder.Configuration, builder.Environment.ContentRootPath));
+    return;
+}
+
+if (OperatingSystem.IsWindows() && builder.Configuration[CaddySetup.Option] is not null)
+{
+    Environment.ExitCode = CaddySetup.Run(builder.Configuration);
     return;
 }
 

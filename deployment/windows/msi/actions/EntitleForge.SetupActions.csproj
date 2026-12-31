@@ -1,0 +1,25 @@
+<!-- What the setup screens need code for. Uses .NET Framework, which every Windows has. Built by scripts/pack-msi.ps1. -->
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net472</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <UseWindowsForms>true</UseWindowsForms>
+    <!-- WiX reads Platform, not only PlatformTarget, to pick the 64-bit wrapper. -->
+    <Platform>x64</Platform>
+    <Platforms>x64</Platforms>
+    <PlatformTarget>x64</PlatformTarget>
+    <!-- Accepts the WiX license, as EntitleForge.wixproj does. -->
+    <AcceptEula>wix7</AcceptEula>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="WixToolset.Dtf.CustomAction" Version="7.0.1" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <!-- The same check as when Caddy is installed. -->
+    <Compile Include="../../../../src/EntitleForge.Admin/Caddy/PublicName.cs" Link="PublicName.cs" />
+    <Content Include="CustomAction.config" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

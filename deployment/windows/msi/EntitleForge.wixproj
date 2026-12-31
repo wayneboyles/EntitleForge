@@ -6,12 +6,17 @@
     <AcceptEula>wix7</AcceptEula>
     <OutputName>entitleforge-windows-x64</OutputName>
     <InstallerPlatform>x64</InstallerPlatform>
-    <DefineConstants>ProductVersion=$(ProductVersion);AppFolder=$(AppFolder);LicenseRtf=$(LicenseRtf)</DefineConstants>
+    <DefineConstants>ProductVersion=$(ProductVersion);AppFolder=$(AppFolder);LicenseRtf=$(LicenseRtf);CaddyFolder=$(CaddyFolder);SetupActions=$(SetupActions)</DefineConstants>
     <!-- Everything goes in the one .msi file. -->
     <DebugType>none</DebugType>
     <!-- It wants a language on every file with a version. Files of .NET have none, and nothing here uses it. -->
     <SuppressIces>ICE60</SuppressIces>
   </PropertyGroup>
+
+  <!-- C# files are found automatically otherwise, also those of the project in actions. -->
+  <ItemGroup>
+    <None Remove="actions/**" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="WixToolset.UI.wixext" Version="7.0.1" />
