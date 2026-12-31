@@ -190,6 +190,11 @@ function Test-Public {
     Test-That 'no undo files are left' { -not (Get-ChildItem $caddy, $caddyData, $app -Recurse -Filter *.previous) }
 }
 
+function Open-LikeScanner {
+    # A virus scanner can have caddy.exe open at any time. Setup must not mind.
+    [IO.File]::Open((Join-Path $caddy 'caddy.exe'), 'Open', 'Read', 'ReadWrite, Delete')
+}
+
 function Test-NoCaddy {
     Test-That 'nothing of Caddy is left' {
         -not (Get-Service caddy -ErrorAction SilentlyContinue) -and -not (Test-Path $caddy) -and -not (Test-Path $caddyData) -and
@@ -323,7 +328,9 @@ Stop-Service caddy
 $older = Join-Path $LogFolder 'older-caddy.exe'
 Add-Type -OutputAssembly $older -OutputType ConsoleApplication -TypeDefinition '[assembly: System.Reflection.AssemblyFileVersion("1.0.0.0")] class P { static void Main() { } }'
 Copy-Item $older (Join-Path $caddy 'caddy.exe') -Force
+$scanner = Open-LikeScanner
 Invoke-Msi i $brokenMsi 'caddy-failed-update' -ExitCode 1603
+$scanner.Close()
 Test-Running
 Test-That 'the older Caddy is back' { (Get-FileHash (Join-Path $caddy 'caddy.exe')).Hash -eq (Get-FileHash $older).Hash }
 
@@ -337,11 +344,15 @@ Test-That 'only the EntitleForge site is gone' {
     (Test-Path (Join-Path $caddy 'Caddyfile')) -and -not (Test-Path (Join-Path $caddy 'sites\entitleforge.caddy')) -and -not (Test-Path $caddySettings)
 }
 
+$scanner = Open-LikeScanner
 Invoke-Msi i $NewMsi 'reinstall-with-caddy' -Properties $withCaddy
+$scanner.Close()
 Test-Running
 Test-Public
 
+$scanner = Open-LikeScanner
 Invoke-Msi x $NewMsi 'remove-with-caddy' -Properties 'REMOVECADDY=1'
+$scanner.Close()
 Test-NoCaddy
 Test-That 'the data is still kept' { Test-Path (Join-Path $data 'licenses.db') }
 
