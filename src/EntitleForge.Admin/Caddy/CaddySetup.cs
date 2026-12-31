@@ -41,6 +41,8 @@ public sealed class CaddySetup
 
     private const string PreviousSuffix = ".previous";
 
+    private static readonly TimeSpan FileTimeout = TimeSpan.FromSeconds(60);
+
     // NT SERVICE\caddy. Windows derives it from the service's name: "sc.exe showsid caddy".
     private static readonly SecurityIdentifier Account = new("S-1-5-80-2190508307-2256146563-3368968450-2768025706-362146610");
 
@@ -220,7 +222,9 @@ public sealed class CaddySetup
         {
             if (File.Exists(file + PreviousSuffix))
             {
-                File.Move(file + PreviousSuffix, file, overwrite: true);
+                // Not a move: Windows refuses to move a file over one that a virus scanner is reading.
+                FileInUse.Retry(() => File.Copy(file + PreviousSuffix, file, overwrite: true), FileTimeout);
+                DeleteFile(file + PreviousSuffix);
             }
             else
             {
@@ -308,7 +312,7 @@ public sealed class CaddySetup
     {
         if (File.Exists(file))
         {
-            File.Delete(file);
+            FileInUse.Retry(() => File.Delete(file), FileTimeout);
         }
     }
 
@@ -370,7 +374,7 @@ public sealed class CaddySetup
         var packaged = Path.Combine(_package, "caddy.exe");
         if (IsNewer(packaged, Program))
         {
-            File.Copy(packaged, Program, overwrite: true);
+            FileInUse.Retry(() => File.Copy(packaged, Program, overwrite: true), FileTimeout);
         }
 
         File.Copy(Path.Combine(_package, "LICENSE"), Path.Combine(_folder, "LICENSE"), overwrite: true);
@@ -413,7 +417,7 @@ public sealed class CaddySetup
             "protocol=UDP", "localport=443"], mayFail: true);
     }
 
-    private void StopService()
+    private static void StopService()
     {
         if (!ServiceExists())
         {
@@ -429,28 +433,6 @@ public sealed class CaddySetup
             }
 
             service.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(60));
-        }
-
-        WaitForProgram();
-    }
-
-    // Windows reports "stopped" before the process has ended, and caddy.exe can't be replaced or deleted until then.
-    private void WaitForProgram()
-    {
-        for (var wait = Stopwatch.StartNew(); File.Exists(Program); Thread.Sleep(200))
-        {
-            try
-            {
-                using var file = File.Open(Program, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
-                return;
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                if (wait.Elapsed > TimeSpan.FromSeconds(30))
-                {
-                    throw new InvalidOperationException($"Another program still uses '{Program}'. {ex.Message}", ex);
-                }
-            }
         }
     }
 
