@@ -1,0 +1,127 @@
+@inject ProductService ProductSvc
+@inject CurrentUser Me
+
+<div class="card mb-3">
+    <div class="card-header"><h3 class="card-title">Limits</h3></div>
+    <div class="card-body pb-0">
+        <p class="text-secondary small">
+            A limit is a number your app looks up, such as how many checks a customer may create. Editions can have their own value, set on the
+            <a href="products/@Product.Id/editions">Editions</a> tab. The values are part of the app, not of the license key: after a change, regenerate the app's
+            <a href="products/@Product.Id/integration">ProductLicense.cs</a> and ship a build with it. Read a limit with
+            <code>license.GetLimit(Limit.YourKey)</code>. Your app does the counting.
+        </p>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-vcenter card-table">
+            <thead><tr><th>Key (C#)</th><th>Name</th><th>Description</th><th>Default</th><th>Status</th><th class="w-1"></th></tr></thead>
+            <tbody>
+                @foreach (var l in Product.Limits)
+                {
+                    @if (_editing?.Id == l.Id)
+                    {
+                        <tr>
+                            <td><code>@l.Key</code></td>
+                            <td><input class="form-control form-control-sm" aria-label="Name" @bind="_editing.Name" /></td>
+                            <td><input class="form-control form-control-sm" aria-label="Description" @bind="_editing.Description" /></td>
+                            <td><input class="form-control form-control-sm" aria-label="Default value" @bind="_editDefault" /></td>
+                            <td>
+                                <label class="form-check mb-0">
+                                    <input class="form-check-input" type="checkbox" @bind="_editing.IsRetired" />
+                                    <span class="form-check-label">Retired</span>
+                                </label>
+                            </td>
+                            <td>
+                                <div class="btn-list flex-nowrap">
+                                    <button class="btn btn-sm btn-primary" @onclick="SaveEditAsync">Save</button>
+                                    <button class="btn btn-sm" @onclick="() => _editing = null">Cancel</button>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                    else
+                    {
+                        <tr class="@(l.IsRetired ? "opacity-50" : "")">
+                            <td><code>@l.Key</code></td>
+                            <td>@l.Name</td>
+                            <td class="text-secondary">@l.Description</td>
+                            <td>@LimitValue.Format(l.DefaultValue)</td>
+                            <td>@if (l.IsRetired) { <span class="badge bg-secondary-lt">retired</span> } else { <span class="badge bg-success-lt">in use</span> }</td>
+                            <td><AuthorizeView Policy="@Policies.ManageCatalog" Context="auth"><button class="btn btn-sm" @onclick="() => StartEdit(l)"><Icon Name="pencil" /> Edit</button></AuthorizeView></td>
+                        </tr>
+                    }
+                }
+                @if (Product.Limits.Count == 0)
+                {
+                    <tr><td colspan="6" class="text-secondary text-center py-4">No limits yet.</td></tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@if (_error is not null) { <div class="alert alert-danger" role="alert">@_error</div> }
+
+<AuthorizeView Policy="@Policies.ManageCatalog" Context="auth">
+<div class="card">
+    <div class="card-header"><h3 class="card-title">Add a limit</h3></div>
+    <div class="card-body">
+        <div class="row g-2">
+            <div class="col-md-3"><input class="form-control font-monospace" placeholder="Key, e.g. MaxChecks" aria-label="Key" @bind="_newKey" /></div>
+            <div class="col-md-2"><input class="form-control" placeholder="Default, e.g. 10" aria-label="Default value" @bind="_newDefault" /></div>
+            <div class="col-md-2"><input class="form-control" placeholder="Name (optional)" aria-label="Display name" @bind="_newName" /></div>
+            <div class="col-md-3"><input class="form-control" placeholder="Description (optional)" aria-label="Description" @bind="_newDescription" /></div>
+            <div class="col-md-2"><button class="btn btn-primary w-100" @onclick="AddAsync"><Icon Name="plus" /> Add</button></div>
+        </div>
+        <small class="form-hint mt-2">The default is a whole number or "unlimited". It applies to every edition without its own value.</small>
+    </div>
+</div>
+</AuthorizeView>
+
+@code {
+    /// <summary>
+    /// The product, with its limits loaded.
+    /// </summary>
+    [Parameter, EditorRequired] public Product Product { get; set; } = null!;
+    /// <summary>
+    /// Raised after a change, so the page reloads the product.
+    /// </summary>
+    [Parameter] public EventCallback Changed { get; set; }
+
+    private ProductLimit? _editing;
+    private string? _editDefault, _newKey, _newName, _newDescription, _newDefault, _error;
+
+    private void StartEdit(ProductLimit l)
+    {
+        _error = null;
+        _editDefault = LimitValue.Format(l.DefaultValue);
+        _editing = new ProductLimit { Id = l.Id, Key = l.Key, Name = l.Name, Description = l.Description, IsRetired = l.IsRetired };
+    }
+
+    private async Task SaveEditAsync()
+    {
+        _error = null;
+        try
+        {
+            await Me.RequireAsync(Policies.ManageCatalog);
+            await ProductSvc.UpdateLimitAsync(Product.Id, _editing!.Id, _editing.Name, _editing.Description, RequireDefault(_editDefault), _editing.IsRetired);
+            _editing = null;
+            await Changed.InvokeAsync();
+        }
+        catch (Exception ex) when (ex is ArgumentException or UnauthorizedAccessException) { _error = ex.Message; }
+    }
+
+    private async Task AddAsync()
+    {
+        _error = null;
+        try
+        {
+            await Me.RequireAsync(Policies.ManageCatalog);
+            await ProductSvc.AddLimitAsync(Product.Id, _newKey ?? "", _newName ?? "", _newDescription, RequireDefault(_newDefault));
+            _newKey = _newName = _newDescription = _newDefault = null;
+            await Changed.InvokeAsync();
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or UnauthorizedAccessException) { _error = ex.Message; }
+    }
+
+    private static long RequireDefault(string? text) => LimitValue.Parse(text) ?? throw new ArgumentException("Enter a default value.");
+}

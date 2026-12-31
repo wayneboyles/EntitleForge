@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 namespace EntitleForge.Admin.Services;
 
 /// <summary>
-/// Products, their features (feature bits) and editions (tiers).
+/// Products, their features (feature bits), limits and editions (tiers).
 /// </summary>
 /// <param name="dbFactory">Creates database contexts.</param>
 /// <param name="keys">Creates a new product's first signing key.</param>
@@ -36,7 +36,7 @@ public sealed partial class ProductService(IDbContextFactory<AdminDbContext> dbF
     }
 
     /// <summary>
-    /// Gets a product with its features, editions and signing keys, each sorted.
+    /// Gets a product with its features, limits, editions and signing keys, each sorted.
     /// </summary>
     /// <param name="id">The product id.</param>
     /// <returns>The product, or null.</returns>
@@ -44,9 +44,10 @@ public sealed partial class ProductService(IDbContextFactory<AdminDbContext> dbF
     {
         await using var db = await dbFactory.CreateDbContextAsync();
         var p = await db.Products.AsNoTracking()
-            .Include(p => p.Features).Include(p => p.Editions).Include(p => p.SigningKeys)
+            .Include(p => p.Features).Include(p => p.Limits).Include(p => p.Editions).ThenInclude(e => e.Limits).Include(p => p.SigningKeys)
             .AsSplitQuery().SingleOrDefaultAsync(p => p.Id == id);
         p?.Features.Sort((a, b) => a.Bit.CompareTo(b.Bit));
+        p?.Limits.Sort((a, b) => a.Id.CompareTo(b.Id));
         p?.Editions.Sort((a, b) => a.Code.CompareTo(b.Code));
         p?.SigningKeys.Sort((a, b) => a.Id.CompareTo(b.Id));
         return p;
@@ -229,14 +230,99 @@ public sealed partial class ProductService(IDbContextFactory<AdminDbContext> dbF
         await db.SaveChangesAsync();
     }
 
+    // ---- Limits ------------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Adds a limit on the next unused id. Ids of retired limits are never reused.
+    /// </summary>
+    /// <param name="productId">The product.</param>
+    /// <param name="key">The limit key: a PascalCase identifier, such as "MaxChecks".</param>
+    /// <param name="name">The display name, or empty to derive one from the key.</param>
+    /// <param name="description">An optional description.</param>
+    /// <param name="defaultValue">The value for editions without their own: 0 or more.</param>
+    /// <returns>The new limit.</returns>
+    /// <exception cref="ArgumentException">The key is invalid or already used, or the value is negative.</exception>
+    /// <exception cref="InvalidOperationException">All 255 limit ids are used.</exception>
+    public async Task<ProductLimit> AddLimitAsync(ushort productId, string key, string name, string? description, long defaultValue)
+    {
+        key = key.Trim();
+        if (!FeatureKeyPattern().IsMatch(key))
+        {
+            throw new ArgumentException("The key must be a PascalCase identifier, e.g. MaxChecks.");
+        }
+
+        RequireValidLimit(defaultValue);
+
+        await using var db = await dbFactory.CreateDbContextAsync();
+        var existing = await db.ProductLimits.Where(l => l.ProductId == productId).ToListAsync();
+        if (existing.Any(l => l.Key == key))
+        {
+            throw new ArgumentException($"This product already has a limit called {key}.");
+        }
+
+        int id = existing.Count == 0 ? 1 : existing.Max(l => l.Id) + 1;
+        if (id > byte.MaxValue)
+        {
+            throw new InvalidOperationException("No limit ids left (the maximum is 255).");
+        }
+
+        var limit = new ProductLimit
+        {
+            ProductId = productId, Id = (byte)id, Key = key,
+            Name = string.IsNullOrWhiteSpace(name) ? SplitPascal(key) : name.Trim(),
+            Description = string.IsNullOrWhiteSpace(description) ? null : description.Trim(),
+            DefaultValue = defaultValue,
+        };
+        db.ProductLimits.Add(limit);
+        await db.SaveChangesAsync();
+        return limit;
+    }
+
+    /// <summary>
+    /// Updates a limit's display text, default value and retired flag. The key and id can't change: shipped code depends on them.
+    /// </summary>
+    /// <param name="productId">The product.</param>
+    /// <param name="id">The limit's id.</param>
+    /// <param name="name">The new display name.</param>
+    /// <param name="description">The new description, or empty for none.</param>
+    /// <param name="defaultValue">The new value for editions without their own: 0 or more.</param>
+    /// <param name="retired">True to stop offering the limit on editions.</param>
+    /// <returns>A task that completes when the changes are saved.</returns>
+    /// <exception cref="ArgumentException">The name is missing, the value is negative, or there is no such limit.</exception>
+    public async Task UpdateLimitAsync(ushort productId, byte id, string name, string? description, long defaultValue, bool retired)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            throw new ArgumentException("Enter a display name.");
+        }
+
+        RequireValidLimit(defaultValue);
+
+        await using var db = await dbFactory.CreateDbContextAsync();
+        var l = await db.ProductLimits.FindAsync(productId, id) ?? throw new ArgumentException("Limit not found.");
+        l.Name = name.Trim();
+        l.Description = string.IsNullOrWhiteSpace(description) ? null : description.Trim();
+        l.DefaultValue = defaultValue;
+        l.IsRetired = retired;
+        await db.SaveChangesAsync();
+    }
+
+    private static void RequireValidLimit(long value)
+    {
+        if (value < 0)
+        {
+            throw new ArgumentException("A limit can't be negative.");
+        }
+    }
+
     // ---- Editions ----------------------------------------------------------------------------------------------
 
     /// <summary>
     /// Creates an edition (when <see cref="ProductEdition.Code"/> is 0, on the next free code) or updates one.
     /// </summary>
-    /// <param name="edition">The edition's values.</param>
+    /// <param name="edition">The edition's values. Its <see cref="ProductEdition.Limits"/> replace the saved ones.</param>
     /// <returns>The saved edition.</returns>
-    /// <exception cref="ArgumentException">The name is missing or taken, or no feature is chosen.</exception>
+    /// <exception cref="ArgumentException">The name is missing or taken, no feature is chosen, or a limit is invalid.</exception>
     /// <exception cref="InvalidOperationException">All 255 edition codes are used.</exception>
     public async Task<ProductEdition> SaveEditionAsync(ProductEdition edition)
     {
@@ -246,7 +332,7 @@ public sealed partial class ProductService(IDbContextFactory<AdminDbContext> dbF
         }
 
         await using var db = await dbFactory.CreateDbContextAsync();
-        var all = await db.ProductEditions.Where(e => e.ProductId == edition.ProductId).ToListAsync();
+        var all = await db.ProductEditions.Include(e => e.Limits).Where(e => e.ProductId == edition.ProductId).ToListAsync();
         if (all.Any(e => e.Code != edition.Code && string.Equals(e.Name, edition.Name.Trim(), StringComparison.OrdinalIgnoreCase)))
         {
             throw new ArgumentException($"There is already an edition called {edition.Name}.");
@@ -271,6 +357,26 @@ public sealed partial class ProductService(IDbContextFactory<AdminDbContext> dbF
         if (!entity.IncludesAllFeatures && entity.FeatureMask == 0)
         {
             throw new ArgumentException("Choose at least one feature.");
+        }
+
+        var limitIds = await db.ProductLimits.Where(l => l.ProductId == edition.ProductId).Select(l => l.Id).ToListAsync();
+        entity.Limits.RemoveAll(saved => edition.Limits.All(l => l.LimitId != saved.LimitId));
+        foreach (var limit in edition.Limits)
+        {
+            RequireValidLimit(limit.Value);
+            if (!limitIds.Contains(limit.LimitId))
+            {
+                throw new ArgumentException("Limit not found.");
+            }
+
+            if (entity.Limits.SingleOrDefault(l => l.LimitId == limit.LimitId) is { } saved)
+            {
+                saved.Value = limit.Value;
+            }
+            else
+            {
+                entity.Limits.Add(new ProductEditionLimit { LimitId = limit.LimitId, Value = limit.Value });
+            }
         }
 
         await db.SaveChangesAsync();
@@ -305,6 +411,19 @@ public sealed partial class ProductService(IDbContextFactory<AdminDbContext> dbF
         }
 
         return names.Count == 0 ? "None" : string.Join(", ", names);
+    }
+
+    /// <summary>
+    /// Builds a human-readable list of an edition's limits, such as "Max Checks: 50".
+    /// </summary>
+    /// <param name="edition">The edition, with its limits loaded.</param>
+    /// <param name="limits">The product's limits.</param>
+    /// <returns>The limits that aren't retired, comma separated, or "None".</returns>
+    public static string DescribeLimits(ProductEdition edition, IEnumerable<ProductLimit> limits)
+    {
+        var text = string.Join(", ", limits.Where(l => !l.IsRetired).OrderBy(l => l.Id).Select(l =>
+            $"{l.Name}: {LimitValue.Format(edition.Limits.FirstOrDefault(v => v.LimitId == l.Id)?.Value ?? l.DefaultValue)}"));
+        return text.Length == 0 ? "None" : text;
     }
 
     /// <summary>

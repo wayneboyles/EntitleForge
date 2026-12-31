@@ -76,6 +76,11 @@ public class Product
     public List<ProductEdition> Editions { get; set; } = [];
 
     /// <summary>
+    /// The numbers the product's editions set, such as MaxChecks.
+    /// </summary>
+    public List<ProductLimit> Limits { get; set; } = [];
+
+    /// <summary>
     /// The product's signing keys.
     /// </summary>
     public List<SigningKey> SigningKeys { get; set; } = [];

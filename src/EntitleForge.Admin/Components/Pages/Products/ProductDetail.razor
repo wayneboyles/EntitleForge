@@ -37,6 +37,7 @@
 @switch (CurrentTab)
 {
     case "features": <ProductFeaturesTab Product="_product" Changed="ReloadAsync" /> break;
+    case "limits": <ProductLimitsTab Product="_product" Changed="ReloadAsync" /> break;
     case "editions": <ProductEditionsTab Product="_product" Changed="ReloadAsync" /> break;
     case "keys": <ProductKeysTab Product="_product" Changed="ReloadAsync" /> break;
     case "integration": <ProductIntegrationTab Product="_product" /> break;
@@ -55,7 +56,7 @@
 
     private static readonly (string Key, string Label, string Icon)[] TabList =
     [
-        ("overview", "Overview", "package"), ("features", "Features", "list-details"), ("editions", "Editions", "stack-2"),
+        ("overview", "Overview", "package"), ("features", "Features", "list-details"), ("limits", "Limits", "gauge"), ("editions", "Editions", "stack-2"),
         ("keys", "Signing keys", "key"), ("integration", "App integration", "code"),
     ];
 

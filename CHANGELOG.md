@@ -8,6 +8,15 @@ They share one version number.
 
 ## [Unreleased]
 
+## [0.9.0] - Unreleased
+
+### Added
+
+- **Library:** limits, numbers that depend on the license's edition, such as 10 checks for Standard and 50 for Pro. `license.GetLimit(Limit.MaxChecks)` returns
+  the value for the active license, and 0 without a valid one.
+- **Server:** a product has a *Limits* tab, and each edition can have its own values. They go into `ProductLicense.cs`, so license keys don't change and keys
+  already issued work with limits too. A `ProductLicense.cs` with limits needs version 0.9.0 of the packages.
+
 ## [0.8.7] - Unreleased
 
 ### Added

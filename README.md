@@ -27,6 +27,7 @@ Keys are checked on the machine itself, so your app keeps working without an int
 
 - **Signed license keys.** Keys are signed with ECDSA P-256. Your app only holds the public key, so it can check keys but never create them.
 - **Feature gates.** Lock minimal API endpoints, Blazor pages, parts of a page, or the services behind them.
+- **Limits per edition.** Allow 10 checks in Standard and 50 in Pro, and read the number in your app.
 - **Offline by default.** Turn on online checks for a product when you want a revoked license to stop working in installed apps.
 - **Machine-bound licenses.** Tie a key to one machine. Enter its ID yourself, or let the customer register it.
 - **Admin portal.** Manage products, features, editions, customers, licenses, signing keys and users, with three roles.
@@ -147,6 +148,19 @@ license.EnsureEnabled(Feature.Reports); // throws FeatureNotLicensedException
 
 var days = license.IsEnabled(Feature.Analytics) ? 365 : 30;
 ```
+
+### Read a limit
+
+Limits are numbers that each edition can set, such as `MaxChecks`:
+
+```csharp
+if (checkCount >= license.GetLimit(Limit.MaxChecks))
+{
+    // The customer has used all the checks their edition allows.
+}
+```
+
+See the [limits guide](public/src/content/docs/guides/limits.md).
 
 ### Activate a key
 

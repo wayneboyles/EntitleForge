@@ -54,6 +54,11 @@ internal sealed class TestVendor : IDisposable
             new(TestFeature.Analytics, "Analytics"),
             new(TestFeature.Export, "Data Export"),
         ],
+        Limits =
+        [
+            new(TestLimit.MaxChecks, "Max Checks", 10) { Editions = new Dictionary<byte, long> { [2] = 50, [3] = LicensedLimit.Unlimited } },
+            new(TestLimit.MaxUsers, "Max Users", 5),
+        ],
         OnlineCheck = onlineCheck,
     };
 

@@ -15,7 +15,7 @@ partial class AdminDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261227163029_AddSettings";
+    public override string LastMigrationId => "20261231182032_AddLimits";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -398,6 +398,27 @@ partial class AdminDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("ProductEditions");
             });
 
+        modelBuilder.Entity("EntitleForge.Admin.Data.Entities.ProductEditionLimit", b =>
+            {
+                b.Property<ushort>("ProductId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<byte>("EditionCode")
+                    .HasColumnType("INTEGER");
+
+                b.Property<byte>("LimitId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<long>("Value")
+                    .HasColumnType("INTEGER");
+
+                b.HasKey("ProductId", "EditionCode", "LimitId");
+
+                b.HasIndex("ProductId", "LimitId");
+
+                b.ToTable("ProductEditionLimits");
+            });
+
         modelBuilder.Entity("EntitleForge.Admin.Data.Entities.ProductFeature", b =>
             {
                 b.Property<ushort>("ProductId")
@@ -429,6 +450,42 @@ partial class AdminDbContextModelSnapshot : ModelSnapshot
                     .IsUnique();
 
                 b.ToTable("ProductFeatures");
+            });
+
+        modelBuilder.Entity("EntitleForge.Admin.Data.Entities.ProductLimit", b =>
+            {
+                b.Property<ushort>("ProductId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<byte>("Id")
+                    .HasColumnType("INTEGER");
+
+                b.Property<long>("DefaultValue")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("Description")
+                    .HasMaxLength(500)
+                    .HasColumnType("TEXT");
+
+                b.Property<bool>("IsRetired")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("Key")
+                    .IsRequired()
+                    .HasMaxLength(50)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("TEXT");
+
+                b.HasKey("ProductId", "Id");
+
+                b.HasIndex("ProductId", "Key")
+                    .IsUnique();
+
+                b.ToTable("ProductLimits");
             });
 
         modelBuilder.Entity("EntitleForge.Admin.Data.Entities.SigningKey", b =>
@@ -725,10 +782,36 @@ partial class AdminDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("Product");
             });
 
+        modelBuilder.Entity("EntitleForge.Admin.Data.Entities.ProductEditionLimit", b =>
+            {
+                b.HasOne("EntitleForge.Admin.Data.Entities.ProductEdition", null)
+                    .WithMany("Limits")
+                    .HasForeignKey("ProductId", "EditionCode")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("EntitleForge.Admin.Data.Entities.ProductLimit", null)
+                    .WithMany()
+                    .HasForeignKey("ProductId", "LimitId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
         modelBuilder.Entity("EntitleForge.Admin.Data.Entities.ProductFeature", b =>
             {
                 b.HasOne("EntitleForge.Admin.Data.Entities.Product", "Product")
                     .WithMany("Features")
+                    .HasForeignKey("ProductId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("Product");
+            });
+
+        modelBuilder.Entity("EntitleForge.Admin.Data.Entities.ProductLimit", b =>
+            {
+                b.HasOne("EntitleForge.Admin.Data.Entities.Product", "Product")
+                    .WithMany("Limits")
                     .HasForeignKey("ProductId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
@@ -811,7 +894,14 @@ partial class AdminDbContextModelSnapshot : ModelSnapshot
 
                 b.Navigation("Licenses");
 
+                b.Navigation("Limits");
+
                 b.Navigation("SigningKeys");
+            });
+
+        modelBuilder.Entity("EntitleForge.Admin.Data.Entities.ProductEdition", b =>
+            {
+                b.Navigation("Limits");
             });
 #pragma warning restore 612, 618
     }

@@ -44,6 +44,7 @@ export default defineConfig({
 						'guides/getting-started',
 						'guides/how-it-works',
 						'guides/gate-features',
+						'guides/limits',
 						'guides/product-license-file',
 						'guides/online-checks',
 						'guides/configuration',

@@ -204,6 +204,22 @@ public sealed class LicenseService
     public void EnsureEnabled<TFeature>(TFeature feature) where TFeature : struct, Enum => EnsureEnabled(FeatureMask.Of(feature));
 
     /// <summary>
+    /// Gets the value of a limit for the active license's edition, such as how many checks the customer may create.
+    /// The app counts what is in use and compares it with this.
+    /// </summary>
+    /// <typeparam name="TLimit">The product's Limit enum.</typeparam>
+    /// <param name="limit">The limit.</param>
+    /// <returns>The value; <see cref="LicensedLimit.Unlimited"/> for no limit; 0 without a valid license.</returns>
+    /// <exception cref="ArgumentException">The product has no such limit.</exception>
+    public long GetLimit<TLimit>(TLimit limit) where TLimit : struct, Enum
+    {
+        // Looked up first, so a wrong limit is noticed without a license too.
+        var license = _current is { IsValid: true, License: { } l } ? l : null;
+        var value = Product.GetLimit(limit, license?.Edition ?? 0);
+        return license is null ? 0 : value;
+    }
+
+    /// <summary>
     /// Checks a key. If it is valid, saves it and makes it the active license. Otherwise nothing changes.
     /// When the product checks licenses online, the key is first confirmed with the server: a revoked or replaced
     /// key is refused. If the server can't be reached the key is accepted and the grace period starts (or, for a key

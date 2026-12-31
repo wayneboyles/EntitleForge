@@ -42,6 +42,11 @@ public class ProductEdition
     public ulong FeatureMask { get; set; }
 
     /// <summary>
+    /// The edition's own values for the product's limits. A limit without one has its default.
+    /// </summary>
+    public List<ProductEditionLimit> Limits { get; set; } = [];
+
+    /// <summary>
     /// Retired editions are no longer offered for new licenses.
     /// </summary>
     public bool IsRetired { get; set; }

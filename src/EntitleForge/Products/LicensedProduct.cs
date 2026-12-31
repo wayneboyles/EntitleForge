@@ -46,6 +46,11 @@ public sealed partial class LicensedProduct
     public IReadOnlyList<LicensedFeature> Features { get; init; } = [];
 
     /// <summary>
+    /// The numbers the license's edition sets, such as how many checks a customer may create.
+    /// </summary>
+    public IReadOnlyList<LicensedLimit> Limits { get; init; } = [];
+
+    /// <summary>
     /// When set, the app confirms its license with EntitleForge.Admin (so a revoked key stops working). Null: keys are only
     /// checked offline, and revoking a license has no effect on installations that already have it.
     /// </summary>
@@ -63,6 +68,23 @@ public sealed partial class LicensedProduct
     /// <param name="code">The edition code stored in the key.</param>
     /// <returns>The edition's name, or "Edition {code}" when it is not known to this build.</returns>
     public string EditionName(byte code) => Editions.TryGetValue(code, out var name) ? name : $"Edition {code}";
+
+    /// <summary>
+    /// Gets the value of a limit for an edition, for example to compare editions on a page. To enforce a limit use
+    /// <c>LicenseService.GetLimit</c>, which also checks that the license is valid.
+    /// </summary>
+    /// <param name="limit">A value of the product's Limit enum.</param>
+    /// <param name="edition">The edition code stored in the key.</param>
+    /// <returns>The edition's value, or the limit's default when the edition has none or is not known to this build.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="limit"/> is null.</exception>
+    /// <exception cref="ArgumentException">The product has no such limit.</exception>
+    public long GetLimit(Enum limit, byte edition)
+    {
+        ArgumentNullException.ThrowIfNull(limit);
+        var found = Limits.FirstOrDefault(l => l.Limit.Equals(limit))
+                    ?? throw new ArgumentException($"{Name} has no limit {limit.GetType().Name}.{limit}. Use the Limit enum in ProductLicense.cs.", nameof(limit));
+        return found.ValueFor(edition);
+    }
 
     /// <summary>
     /// Gets the display names of the features in <paramref name="mask"/>, such as "Reports, Analytics".
@@ -104,6 +126,19 @@ public sealed partial class LicensedProduct
         if (TrustedKeys is not { Count: > 0 })
         {
             throw new InvalidOperationException($"{Name} trusts no signing keys, so no license key could ever be accepted. Regenerate ProductLicense.cs in EntitleForge.Admin.");
+        }
+
+        foreach (var limit in Limits)
+        {
+            if (limit.DefaultValue < 0 || limit.Editions.Values.Any(v => v < 0))
+            {
+                throw new InvalidOperationException($"{Name}: the limit {limit.Limit} can't be negative. For no limit, use LicensedLimit.Unlimited.");
+            }
+        }
+
+        if (Limits.DistinctBy(l => l.Limit).Count() != Limits.Count)
+        {
+            throw new InvalidOperationException($"{Name} defines a limit twice.");
         }
 
         if (OnlineCheck is { } check)

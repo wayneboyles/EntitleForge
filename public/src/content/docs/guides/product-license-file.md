@@ -68,14 +68,15 @@ public static class ProductLicense
 }
 ```
 
-The public key is shortened here. When the product uses online checks, the file also has an `OnlineCheck` section.
+The public key is shortened here. When the product has [limits](limits.md), the file also has a `Limit` enum and their values. When it uses online checks, there is an `OnlineCheck` section.
 
 > [!IMPORTANT]
 > Don't edit the file by hand. Change the product in EntitleForge.Admin, then download it again.
 
 ## When to download it again
 
-- You added, renamed or retired a feature or an edition.
+- You added, renamed or retired a feature, a limit or an edition.
+- You changed the value of a limit.
 - You added a signing key, or stopped trusting one.
 - You changed the online check settings.
 

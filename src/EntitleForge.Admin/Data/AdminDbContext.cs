@@ -28,6 +28,11 @@ public sealed class AdminDbContext(DbContextOptions<AdminDbContext> options) : I
     public DbSet<ProductEdition> ProductEditions => Set<ProductEdition>();
 
     /// <summary>
+    /// The products' limits. The editions' values are in <see cref="ProductEdition.Limits"/>.
+    /// </summary>
+    public DbSet<ProductLimit> ProductLimits => Set<ProductLimit>();
+
+    /// <summary>
     /// The customers.
     /// </summary>
     public DbSet<Customer> Customers => Set<Customer>();
@@ -95,6 +100,21 @@ public sealed class AdminDbContext(DbContextOptions<AdminDbContext> options) : I
             e.Property(x => x.FeatureMask).HasConversion(maskConverter);
             e.HasOne(x => x.Product).WithMany(p => p.Editions).HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Cascade);
             e.Ignore(x => x.EffectiveMask);
+        });
+
+        b.Entity<ProductLimit>(e =>
+        {
+            e.HasKey(l => new { l.ProductId, l.Id });
+            e.HasIndex(l => new { l.ProductId, l.Key }).IsUnique();
+            e.HasOne(l => l.Product).WithMany(p => p.Limits).HasForeignKey(l => l.ProductId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<ProductEditionLimit>(e =>
+        {
+            e.ToTable("ProductEditionLimits");
+            e.HasKey(v => new { v.ProductId, v.EditionCode, v.LimitId });
+            e.HasOne<ProductEdition>().WithMany(x => x.Limits).HasForeignKey(v => new { v.ProductId, v.EditionCode }).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<ProductLimit>().WithMany().HasForeignKey(v => new { v.ProductId, v.LimitId }).OnDelete(DeleteBehavior.Cascade);
         });
 
         b.Entity<SigningKey>(e =>
