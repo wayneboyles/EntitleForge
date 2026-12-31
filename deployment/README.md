@@ -65,11 +65,13 @@ For Windows 10, Windows 11 and Windows Server 2016 or later, on x64. .NET is inc
 1. Download `entitleforge-windows-x64.msi` from the [releases page](https://github.com/wayneboyles/EntitleForge/releases) and
    open it. The installer isn't signed yet, so Windows warns about an unknown publisher. Compare its checksum with the one on the
    releases page first: `Get-FileHash .\entitleforge-windows-x64.msi`.
-2. On the last page, leave *Open EntitleForge in the browser* ticked. The first page asks for a setup code: open the Start menu,
+2. The page *Install Caddy* is optional. It makes the server [reachable over HTTPS](#let-the-installer-set-up-https). Without it, EntitleForge only answers on the
+   server itself.
+3. On the last page, leave *Open EntitleForge in the browser* ticked. The first page asks for a setup code: open the Start menu,
    *EntitleForge*, *Show setup code*.
-3. Create the first Administrator. To do this from another computer, first
+4. Create the first Administrator. To do this from another computer, first
    [make the app reachable](#make-it-reachable-from-other-machines), and use HTTPS: the code and the new password are sent through it.
-4. After adding a product, save a backup of its signing key on the product's keys tab. See [Back up](#back-up) for why.
+5. After adding a product, save a backup of its signing key on the product's keys tab. See [Back up](#back-up) for why.
 
 To install without any questions, run this in a prompt opened with *Run as administrator*:
 
@@ -81,6 +83,52 @@ To **update**, open the newer `.msi`. Settings and data are kept. If an update f
 
 To **remove** it, use *Installed apps* in Windows Settings. The data folder and `appsettings.Production.json` are always kept. Don't
 delete the data folder without a backup of the signing keys.
+
+### Let the installer set up HTTPS
+
+Tick *Install Caddy* during setup, and [Caddy](https://caddyserver.com) runs as a service in front of EntitleForge when setup ends. First:
+
+- Make a public name, such as `licensing.example.com`, point to the server.
+- Free ports 80 and 443. IIS often uses them.
+- Let both ports through your router. Setup opens them in Windows Firewall.
+
+On the page, you choose:
+
+- **Staff pages.** Normally only the customer portal and the API are public, and staff open <http://localhost:7080> on the server. Tick the box to
+  let them sign in from anywhere.
+- **Certificate.** Caddy can get a free one from Let's Encrypt and renew it. By using it, you agree to
+  [its terms](https://letsencrypt.org/repository/). Or choose your own: a PEM file with the certificate, followed by any intermediate certificates, and one
+  with its key, without a password.
+
+Setup also tells EntitleForge about Caddy and enters the public address, so [the steps for other proxies](#make-it-reachable-from-other-machines) aren't needed. An
+address that you already set is kept.
+
+| What | Where |
+| --- | --- |
+| The EntitleForge site | `C:\Program Files\Caddy\sites\entitleforge.caddy` |
+| Your own sites | `C:\Program Files\Caddy\Caddyfile`, or more files in `sites` |
+| Certificates | `C:\ProgramData\Caddy` |
+| What EntitleForge needs to know | `C:\Program Files\EntitleForge\appsettings.Caddy.json`, which overrides `appsettings.Production.json` |
+
+After a change, run `Restart-Service caddy`, and for the last file `Restart-Service EntitleForge`. To **change the name**, edit it in the site and in the settings file, and
+under *Settings*, *Customer portal*. To **renew your own certificate**, replace `entitleforge.crt` and `entitleforge.key` in `C:\ProgramData\Caddy\certificates`, then
+restart Caddy.
+
+**Updates** of EntitleForge also update this Caddy, unless you installed a later one yourself. They keep its sites.
+
+**Removing** EntitleForge asks whether to remove Caddy too. Choose *No* if it also serves other sites: only the EntitleForge site goes. If you choose
+*Yes*, sites that you added are kept as files, but nothing serves them.
+
+A Caddy that was already on the server is never changed. [Add EntitleForge to it yourself](#make-it-reachable-from-other-machines).
+
+Without questions, for example:
+
+```powershell
+msiexec /i entitleforge-windows-x64.msi /qn INSTALLCADDY=1 CADDYNAME=licensing.example.com
+```
+
+`CADDYSTAFF=1` makes the staff pages public. `CADDYOWNCERTIFICATE=1` uses the files in `CADDYCERTIFICATE` and `CADDYKEY`. When removing with `/qn`, Caddy stays unless you
+add `REMOVECADDY=1`.
 
 ### If the install stops
 
@@ -220,8 +268,11 @@ On RHEL and Fedora, SELinux blocks nginx from connecting to the app until you ru
 
 #### Caddy on Windows
 
-Caddy does the work of both nginx and Certbot. Ports 80 and 443 must be free: IIS often uses them. Run these commands in PowerShell opened
-with *Run as administrator*.
+The [Windows installer](#install-on-windows) can do all of this for you, including step 1. On a server where you skipped its *Install Caddy* page, remove
+EntitleForge and install it again: settings and data are kept.
+
+To set it up by hand instead, for example because the server already has Caddy, use PowerShell opened with *Run as administrator*. Ports 80
+and 443 must be free: IIS often uses them.
 
 1. Create a folder that only administrators can change:
 
@@ -230,10 +281,14 @@ with *Run as administrator*.
    ```
 
 2. Download Caddy for Windows amd64 from [caddyserver.com](https://caddyserver.com/download) and save it there as `caddy.exe`.
-3. Create the `Caddyfile`, with your own name in it:
+3. Create the `Caddyfile`, with your own name in it. `admin off` matters: without it, any program on the server can change what Caddy does.
 
    ```powershell
    @'
+   {
+       admin off
+   }
+
    licensing.example.com {
        reverse_proxy 127.0.0.1:7080
    }
@@ -246,10 +301,11 @@ with *Run as administrator*.
    New-NetFirewallRule -DisplayName "Caddy" -Direction Inbound -Protocol TCP -LocalPort 80,443 -Action Allow
    ```
 
-5. Run Caddy as a service, so it starts with Windows:
+5. Run Caddy as a service, with an account of its own that can't change the server:
 
    ```powershell
    New-Service -Name caddy -DisplayName "Caddy" -StartupType Automatic -BinaryPathName '"C:\Program Files\Caddy\caddy.exe" run --config "C:\Program Files\Caddy\Caddyfile"'
+   sc.exe config caddy obj= "NT SERVICE\caddy"
    Start-Service caddy
    ```
 

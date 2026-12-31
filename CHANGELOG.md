@@ -8,6 +8,22 @@ They share one version number.
 
 ## [Unreleased]
 
+## [0.8.7] - Unreleased
+
+### Added
+
+- **Server:** the Windows installer can install Caddy and set it up as the HTTPS proxy, with a certificate from Let's Encrypt or your own. Only the customer
+  portal and the API become public, unless you also choose the staff pages. Removing EntitleForge asks whether to remove Caddy too.
+
+### Changed
+
+- **Server:** the Windows installer shows the EntitleForge logo instead of the standard setup pictures.
+
+### Security
+
+- The server guide's steps for Caddy on Windows now turn off Caddy's admin API and run it with an account of its own. Before, any program on the server could change
+  what Caddy does. If you followed the steps of 0.8.6, add `admin off` and change the service's account.
+
 ## [0.8.6] - Unreleased
 
 ### Added

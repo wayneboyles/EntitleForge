@@ -3,6 +3,9 @@
 	<!-- The account NT SERVICE\EntitleForge. Windows derives it from the service's name: "sc.exe showsid EntitleForge". -->
 	<?define ServiceSid = "S-1-5-80-2974192161-1889753211-790379962-4142491759-3578981600" ?>
 
+	<!-- The Caddy page takes input when there is no Caddy yet, or one that an earlier EntitleForge left behind. -->
+	<?define CaddyIsNew = "(NOT CADDYFOUND OR (CADDYMANAGED AND NOT CADDYADDRESS))" ?>
+
 	<!-- UpgradeCode is permanent: Windows uses it to find the installed version. -->
 	<Package Name="!(loc.ProductName)" Manufacturer="!(loc.Manufacturer)" Version="$(ProductVersion)" UpgradeCode="7C1B5B0E-6E0B-4C0B-9C39-6A3C8B7E5D21" Scope="perMachine" Compressed="yes">
 		
@@ -22,6 +25,7 @@
 		<StandardDirectory Id="ProgramFiles64Folder">
 			<Directory Id="INSTALLFOLDER" Name="EntitleForge">
 				<Directory Id="COMMANDFOLDER" Name="bin" />
+				<Directory Id="CADDYFOLDER" Name="caddy" />
 			</Directory>
 		</StandardDirectory>
 
@@ -35,6 +39,7 @@
 			</Files>
 			<ComponentGroupRef Id="Service" />
 			<ComponentGroupRef Id="Command" />
+			<ComponentGroupRef Id="Caddy" />
 		</Feature>
 
 		<UIRef Id="Setup" />
@@ -91,18 +96,188 @@
 	</Fragment>
 
 	<Fragment>
+		<!-- As WixUI_Minimal, but the license is a page of its own, so that the Caddy page can follow it. -->
 		<UI Id="Setup">
-			<ui:WixUI Id="WixUI_Minimal" />
+			<TextStyle Id="WixUI_Font_Normal" FaceName="Tahoma" Size="8" />
+			<TextStyle Id="WixUI_Font_Bigger" FaceName="Tahoma" Size="12" />
+			<TextStyle Id="WixUI_Font_Title" FaceName="Tahoma" Size="9" Bold="yes" />
+			<Property Id="DefaultUIFont" Value="WixUI_Font_Normal" />
+
+			<DialogRef Id="ErrorDlg" />
+			<DialogRef Id="FatalError" />
+			<DialogRef Id="FilesInUse" />
+			<DialogRef Id="MsiRMFilesInUse" />
+			<DialogRef Id="PrepareDlg" />
+			<DialogRef Id="ProgressDlg" />
+			<DialogRef Id="ResumeDlg" />
+			<DialogRef Id="UserExit" />
+			<DialogRef Id="CaddyDlg" />
+
+			<Publish Dialog="LicenseAgreementDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg" />
+			<Publish Dialog="LicenseAgreementDlg" Control="Next" Event="NewDialog" Value="CaddyDlg" Condition="LicenseAccepted = &quot;1&quot;" />
+			<Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="LicenseAgreementDlg" Condition="NOT Installed" />
+			<Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="CaddyDlg" Order="1" Condition="NOT Installed" />
+			<Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="MaintenanceTypeDlg" Order="2" Condition="Installed" />
+			<Publish Dialog="MaintenanceWelcomeDlg" Control="Next" Event="NewDialog" Value="MaintenanceTypeDlg" />
+			<Publish Dialog="MaintenanceTypeDlg" Control="RepairButton" Event="NewDialog" Value="VerifyReadyDlg" />
+			<Publish Dialog="MaintenanceTypeDlg" Control="RemoveButton" Event="NewDialog" Value="VerifyReadyDlg" />
+			<Publish Dialog="MaintenanceTypeDlg" Control="Back" Event="NewDialog" Value="MaintenanceWelcomeDlg" />
+			<Publish Dialog="ExitDialog" Control="Finish" Event="EndDialog" Value="Return" Order="999" />
+
 			<!-- Without an account, the app itself goes to first-run setup. -->
 			<Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="OpenApp"
 					 Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed" />
 		</UI>
+		<UIRef Id="WixUI_Common" />
+		<Property Id="ARPNOMODIFY" Value="1" />
 		<WixVariable Id="WixUILicenseRtf" Value="$(LicenseRtf)" />
+		<!-- Twice the size that setup shows them at, for screens with a higher scale. Made from the .svg files beside them. -->
+		<WixVariable Id="WixUIBannerBmp" Value="images/banner.bmp" />
+		<WixVariable Id="WixUIDialogBmp" Value="images/dialog.bmp" />
 		<Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Open EntitleForge in the browser" />
 		<Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
 		<Property Id="WIXUI_EXITDIALOGOPTIONALTEXT"
-				  Value="On a new install the browser asks for a setup code. To see it, open the Start menu, EntitleForge, Show setup code." />
+				  Value="!(loc.ExitText)" />
 		<Property Id="WixShellExecTarget" Value="http://localhost:7080/" />
 		<CustomAction Id="OpenApp" BinaryRef="Wix4UtilCA_X64" DllEntry="WixShellExec" Impersonate="yes" Return="ignore" />
+	</Fragment>
+
+	<!-- Caddy. This package only carries caddy.exe to EntitleForge's own folder. The app copies it to C:\Program Files\Caddy and sets
+         up the service, because Windows Installer would always remove what it installed itself: see CaddySetup. -->
+	<Fragment>
+		<ComponentGroup Id="Caddy">
+			<Component Directory="CADDYFOLDER" Condition="INSTALLCADDY = &quot;1&quot; OR CADDYMANAGED">
+				<File Source="$(CaddyFolder)\caddy.exe" KeyPath="yes" />
+				<File Id="CaddyLicense" Source="$(CaddyFolder)\LICENSE" />
+			</Component>
+		</ComponentGroup>
+
+		<!-- For an install without questions too, so their names are permanent once released. The server guide lists them. -->
+		<Property Id="INSTALLCADDY" Secure="yes" />
+		<Property Id="CADDYNAME" Secure="yes" />
+		<Property Id="CADDYSTAFF" Secure="yes" />
+		<Property Id="CADDYOWNCERTIFICATE" Value="0" Secure="yes" />
+		<Property Id="CADDYCERTIFICATE" Secure="yes" />
+		<Property Id="CADDYKEY" Secure="yes" />
+		<Property Id="REMOVECADDY" Secure="yes" />
+
+		<!-- Whether there is a Caddy, whether EntitleForge installed it, and the name it serves EntitleForge under. -->
+		<Property Id="CADDYFOUND" Secure="yes">
+			<RegistrySearch Root="HKLM" Key="SYSTEM\CurrentControlSet\Services\caddy" Name="ImagePath" Type="raw" />
+		</Property>
+		<Property Id="CADDYMANAGED" Secure="yes">
+			<RegistrySearch Root="HKLM" Key="SOFTWARE\EntitleForge\Caddy" Name="Managed" Type="raw" />
+		</Property>
+		<Property Id="CADDYADDRESS" Secure="yes">
+			<RegistrySearch Root="HKLM" Key="SOFTWARE\EntitleForge\Caddy" Name="Address" Type="raw" />
+		</Property>
+
+		<Binary Id="SetupActions" SourceFile="$(SetupActions)" />
+		<CustomAction Id="CheckCaddyPage" BinaryRef="SetupActions" DllEntry="CheckCaddyPage" />
+		<CustomAction Id="BrowseCertificate" BinaryRef="SetupActions" DllEntry="BrowseCertificate" />
+		<CustomAction Id="BrowseKey" BinaryRef="SetupActions" DllEntry="BrowseKey" />
+		<CustomAction Id="AskRemoveCaddy" BinaryRef="SetupActions" DllEntry="AskRemoveCaddy" Return="ignore" />
+
+		<SetProperty Action="SetCaddyInstall" Id="SetUpCaddy" Before="SetUpCaddy" Sequence="execute" Condition="INSTALLCADDY = &quot;1&quot;"
+					 Value="&quot;[#AppExe]&quot; --setup-caddy=install &quot;--caddy-name=[CADDYNAME]&quot; &quot;--caddy-staff=[CADDYSTAFF]&quot; &quot;--caddy-own-certificate=[CADDYOWNCERTIFICATE]&quot; &quot;--caddy-certificate=[CADDYCERTIFICATE]&quot; &quot;--caddy-key=[CADDYKEY]&quot;" />
+		<SetProperty Action="SetCaddyUpdate" Id="SetUpCaddy" Before="SetUpCaddy" Sequence="execute" Condition="INSTALLCADDY &lt;&gt; &quot;1&quot;"
+					 Value="&quot;[#AppExe]&quot; --setup-caddy=update" />
+		<SetProperty Id="UndoCaddy" Before="UndoCaddy" Sequence="execute" Value="&quot;[#AppExe]&quot; --setup-caddy=undo" />
+		<SetProperty Id="FinishCaddy" Before="FinishCaddy" Sequence="execute" Value="&quot;[#AppExe]&quot; --setup-caddy=finish" />
+		<SetProperty Action="SetCaddyRemove" Id="RemoveCaddy" Before="RemoveCaddy" Sequence="execute" Condition="REMOVECADDY = &quot;1&quot;"
+					 Value="&quot;[#AppExe]&quot; --setup-caddy=remove" />
+		<SetProperty Action="SetCaddyDetach" Id="RemoveCaddy" Before="RemoveCaddy" Sequence="execute" Condition="REMOVECADDY &lt;&gt; &quot;1&quot;"
+					 Value="&quot;[#AppExe]&quot; --setup-caddy=detach" />
+
+		<CustomAction Id="UndoCaddy" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec" Execute="rollback" Impersonate="no" Return="ignore" />
+		<CustomAction Id="SetUpCaddy" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec" Execute="deferred" Impersonate="no" Return="check" />
+		<CustomAction Id="FinishCaddy" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec" Execute="commit" Impersonate="no" Return="ignore" />
+		<!-- A problem with Caddy must not make EntitleForge impossible to remove. -->
+		<CustomAction Id="RemoveCaddy" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec" Execute="deferred" Impersonate="no" Return="ignore" />
+
+		<InstallExecuteSequence>
+			<!-- Before the service starts, because this writes settings for it. -->
+			<Custom Action="UndoCaddy" Before="SetUpCaddy" Condition="NOT Installed AND (INSTALLCADDY = &quot;1&quot; OR CADDYMANAGED)" />
+			<Custom Action="SetUpCaddy" Before="InstallServices" Condition="NOT Installed AND (INSTALLCADDY = &quot;1&quot; OR CADDYMANAGED)" />
+			<Custom Action="FinishCaddy" After="SetUpCaddy" Condition="NOT Installed AND (INSTALLCADDY = &quot;1&quot; OR CADDYMANAGED)" />
+			<!-- Not when an update removes the old version. -->
+			<Custom Action="AskRemoveCaddy" After="InstallValidate" Condition="REMOVE = &quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE AND CADDYMANAGED AND NOT REMOVECADDY AND UILevel &gt; 2" />
+			<Custom Action="RemoveCaddy" Before="RemoveFiles" Condition="REMOVE = &quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE AND CADDYMANAGED" />
+		</InstallExecuteSequence>
+	</Fragment>
+
+	<Fragment>
+		<UI>
+			<Dialog Id="CaddyDlg" Width="370" Height="270" Title="!(loc.CaddyTitle)">
+				<Control Id="InstallCaddy" Type="CheckBox" X="20" Y="52" Width="330" Height="14" Property="INSTALLCADDY" CheckBoxValue="1" Text="!(loc.CaddyInstall)"
+						 HideCondition="NOT $(CaddyIsNew)" />
+
+				<Control Id="NameLabel" Type="Text" X="34" Y="74" Width="60" Height="12" NoPrefix="yes" Text="!(loc.CaddyName)" HideCondition="NOT $(CaddyIsNew)" />
+				<Control Id="Name" Type="Edit" X="96" Y="71" Width="254" Height="16" Property="CADDYNAME" Text="{253}" HideCondition="NOT $(CaddyIsNew)"
+						 EnableCondition="INSTALLCADDY = &quot;1&quot;" DisableCondition="INSTALLCADDY &lt;&gt; &quot;1&quot;" />
+				<Control Id="NameHint" Type="Text" X="96" Y="90" Width="254" Height="22" NoPrefix="yes" Text="!(loc.CaddyNameHint)" HideCondition="NOT $(CaddyIsNew)" />
+
+				<Control Id="Staff" Type="CheckBox" X="34" Y="114" Width="316" Height="14" Property="CADDYSTAFF" CheckBoxValue="1" Text="!(loc.CaddyStaff)"
+						 HideCondition="NOT $(CaddyIsNew)" EnableCondition="INSTALLCADDY = &quot;1&quot;" DisableCondition="INSTALLCADDY &lt;&gt; &quot;1&quot;" />
+
+				<Control Id="CertificateKind" Type="RadioButtonGroup" X="34" Y="134" Width="316" Height="32" Property="CADDYOWNCERTIFICATE"
+						 HideCondition="NOT $(CaddyIsNew)" EnableCondition="INSTALLCADDY = &quot;1&quot;" DisableCondition="INSTALLCADDY &lt;&gt; &quot;1&quot;">
+					<RadioButtonGroup Property="CADDYOWNCERTIFICATE">
+						<RadioButton Value="0" X="0" Y="0" Width="314" Height="14" Text="!(loc.CaddyAutomatic)" />
+						<RadioButton Value="1" X="0" Y="16" Width="314" Height="14" Text="!(loc.CaddyOwn)" />
+					</RadioButtonGroup>
+				</Control>
+
+				<Control Id="CertificateLabel" Type="Text" X="48" Y="173" Width="46" Height="12" NoPrefix="yes" Text="!(loc.CaddyCertificate)" HideCondition="NOT $(CaddyIsNew)" />
+				<Control Id="Certificate" Type="Edit" X="96" Y="170" Width="190" Height="16" Property="CADDYCERTIFICATE" Text="{260}" HideCondition="NOT $(CaddyIsNew)"
+						 EnableCondition="INSTALLCADDY = &quot;1&quot; AND CADDYOWNCERTIFICATE = &quot;1&quot;" DisableCondition="INSTALLCADDY &lt;&gt; &quot;1&quot; OR CADDYOWNCERTIFICATE &lt;&gt; &quot;1&quot;" />
+				<Control Id="BrowseCertificate" Type="PushButton" X="290" Y="170" Width="60" Height="16" Text="!(loc.CaddyBrowseCertificate)" HideCondition="NOT $(CaddyIsNew)"
+						 EnableCondition="INSTALLCADDY = &quot;1&quot; AND CADDYOWNCERTIFICATE = &quot;1&quot;" DisableCondition="INSTALLCADDY &lt;&gt; &quot;1&quot; OR CADDYOWNCERTIFICATE &lt;&gt; &quot;1&quot;">
+					<Publish Event="DoAction" Value="BrowseCertificate" Order="1" />
+					<!-- Makes the box show the new value. -->
+					<Publish Property="CADDYCERTIFICATE" Value="[CADDYCERTIFICATE]" Order="2" />
+				</Control>
+				<Control Id="KeyLabel" Type="Text" X="48" Y="193" Width="46" Height="12" NoPrefix="yes" Text="!(loc.CaddyKey)" HideCondition="NOT $(CaddyIsNew)" />
+				<Control Id="Key" Type="Edit" X="96" Y="190" Width="190" Height="16" Property="CADDYKEY" Text="{260}" HideCondition="NOT $(CaddyIsNew)"
+						 EnableCondition="INSTALLCADDY = &quot;1&quot; AND CADDYOWNCERTIFICATE = &quot;1&quot;" DisableCondition="INSTALLCADDY &lt;&gt; &quot;1&quot; OR CADDYOWNCERTIFICATE &lt;&gt; &quot;1&quot;" />
+				<Control Id="BrowseKey" Type="PushButton" X="290" Y="190" Width="60" Height="16" Text="!(loc.CaddyBrowseKey)" HideCondition="NOT $(CaddyIsNew)"
+						 EnableCondition="INSTALLCADDY = &quot;1&quot; AND CADDYOWNCERTIFICATE = &quot;1&quot;" DisableCondition="INSTALLCADDY &lt;&gt; &quot;1&quot; OR CADDYOWNCERTIFICATE &lt;&gt; &quot;1&quot;">
+					<Publish Event="DoAction" Value="BrowseKey" Order="1" />
+					<Publish Property="CADDYKEY" Value="[CADDYKEY]" Order="2" />
+				</Control>
+				<Control Id="Ports" Type="Text" X="20" Y="213" Width="330" Height="12" NoPrefix="yes" Text="!(loc.CaddyPorts)" HideCondition="NOT $(CaddyIsNew)" />
+
+				<Control Id="Managed" Type="Text" X="20" Y="60" Width="330" Height="60" NoPrefix="yes" Text="!(loc.CaddyManaged)" Hidden="yes"
+						 ShowCondition="CADDYMANAGED AND CADDYADDRESS" />
+				<Control Id="Foreign" Type="Text" X="20" Y="60" Width="330" Height="60" NoPrefix="yes" Text="!(loc.CaddyForeign)" Hidden="yes"
+						 ShowCondition="CADDYFOUND AND NOT CADDYMANAGED" />
+
+				<Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="!(loc.WixUIBack)">
+					<Publish Event="NewDialog" Value="LicenseAgreementDlg" />
+				</Control>
+				<Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="!(loc.WixUINext)">
+					<Publish Event="DoAction" Value="CheckCaddyPage" Order="1" />
+					<Publish Property="WIXUI_EXITDIALOGOPTIONALTEXT" Value="!(loc.ExitText)" Order="2" Condition="INSTALLCADDY &lt;&gt; &quot;1&quot;" />
+					<Publish Property="WIXUI_EXITDIALOGOPTIONALTEXT" Value="!(loc.ExitTextCaddy)" Order="3" Condition="INSTALLCADDY = &quot;1&quot;" />
+					<Publish Event="SpawnDialog" Value="CaddyErrorDlg" Order="4" Condition="CADDYERROR" />
+					<Publish Event="NewDialog" Value="VerifyReadyDlg" Order="5" Condition="NOT CADDYERROR" />
+				</Control>
+				<Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="!(loc.WixUICancel)">
+					<Publish Event="SpawnDialog" Value="CancelDlg" />
+				</Control>
+				<Control Id="BannerBitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="no" Text="!(loc.InstallDirDlgBannerBitmap)" />
+				<Control Id="BannerLine" Type="Line" X="0" Y="44" Width="373" Height="0" />
+				<Control Id="BottomLine" Type="Line" X="0" Y="234" Width="373" Height="0" />
+				<Control Id="Title" Type="Text" X="15" Y="6" Width="280" Height="15" Transparent="yes" NoPrefix="yes" Text="!(loc.CaddyHeading)" />
+				<Control Id="Description" Type="Text" X="25" Y="23" Width="280" Height="15" Transparent="yes" NoPrefix="yes" Text="!(loc.CaddyDescription)" />
+			</Dialog>
+
+			<Dialog Id="CaddyErrorDlg" Width="280" Height="105" Title="!(loc.CaddyTitle)">
+				<Control Id="Text" Type="Text" X="20" Y="15" Width="240" Height="55" NoPrefix="yes" Text="[CADDYERROR]" />
+				<Control Id="OK" Type="PushButton" X="112" Y="80" Width="56" Height="17" Default="yes" Cancel="yes" Text="!(loc.WixUIOK)">
+					<Publish Event="EndDialog" Value="Return" />
+				</Control>
+			</Dialog>
+		</UI>
 	</Fragment>
 </Wix>

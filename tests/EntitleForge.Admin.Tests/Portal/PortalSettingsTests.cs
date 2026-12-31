@@ -1,3 +1,4 @@
+using EntitleForge.Admin.Caddy;
 using EntitleForge.Admin.Data;
 using EntitleForge.Admin.Email;
 using EntitleForge.Admin.Portal;
@@ -20,6 +21,8 @@ namespace EntitleForge.Admin.Tests.Portal;
 public class PortalSettingsTests
 {
     private const string Url = "https://licensing.example.com";
+
+    private const string FromSetup = CaddySite.PublicUrlKey;
 
     /// <summary>
     /// Values from the settings file are copied, also those an Administrator would now have to correct.
@@ -59,6 +62,21 @@ public class PortalSettingsTests
 
         await database.Store.SaveAsync(new PortalSettings { Title = "Acme" }, 1, "alice");
         Assert.Equal("Acme", (await ImportAsync(database, ("Title", "Old"))).Title);
+    }
+
+    /// <summary>
+    /// The address from the Windows installer is used, on a new and on an existing server, until staff save the settings.
+    /// </summary>
+    [Fact]
+    public async Task The_address_from_setup_is_used_once()
+    {
+        await using var database = await SettingsDatabase.CreateAsync();
+        await ImportAsync(database);
+
+        Assert.Equal(Url, (await ImportAsync(database, (FromSetup, Url))).PublicUrl);
+
+        await database.Store.SaveAsync(new PortalSettings(), 2, "alice");
+        Assert.Null((await ImportAsync(database, (FromSetup, Url))).PublicUrl);
     }
 
     /// <summary>
@@ -152,6 +170,6 @@ public class PortalSettingsTests
 
     private static Task<PortalSettings> ImportAsync(SettingsDatabase database, params (string Key, string? Value)[] file) =>
         new PortalSettingsImport(database.Store,
-            new ConfigurationBuilder().AddInMemoryCollection(file.Select(v => KeyValuePair.Create("Portal:" + v.Key, v.Value))).Build(),
+            new ConfigurationBuilder().AddInMemoryCollection(file.Select(v => KeyValuePair.Create(v.Key == FromSetup ? v.Key : "Portal:" + v.Key, v.Value))).Build(),
             NullLogger<PortalSettingsImport>.Instance).RunAsync();
 }

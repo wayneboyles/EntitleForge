@@ -1,3 +1,5 @@
+using EntitleForge.Admin.Caddy;
+
 using Microsoft.Extensions.Configuration.Json;
 
 namespace EntitleForge.Admin.Utils;
@@ -35,6 +37,25 @@ public static class ExternalSettings
             throw new FileNotFoundException($"The settings file '{path}' ({PathKey}) doesn't exist, or this account can't open its folder.", path);
         }
 
+        AddFile(configuration, path);
+    }
+
+    /// <summary>
+    /// Adds the settings that the Windows installer wrote for Caddy, if it set that up. They override the app's settings files.
+    /// </summary>
+    /// <param name="configuration">The app's configuration.</param>
+    /// <param name="contentRoot">The folder with the app's settings files.</param>
+    public static void AddCaddy(ConfigurationManager configuration, string contentRoot)
+    {
+        var path = Path.Combine(contentRoot, CaddySite.SettingsFile);
+        if (File.Exists(path))
+        {
+            AddFile(configuration, path);
+        }
+    }
+
+    private static void AddFile(ConfigurationManager configuration, string path)
+    {
         var source = new JsonConfigurationSource { Path = path, Optional = false };
         source.ResolveFileProvider();
 
