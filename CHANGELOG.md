@@ -8,7 +8,7 @@ They share one version number.
 
 ## [Unreleased]
 
-## [0.9.0] - Unreleased
+## [0.9.0] - 2026-12-31
 
 ### Added
 
@@ -17,7 +17,7 @@ They share one version number.
 - **Server:** a product has a *Limits* tab, and each edition can have its own values. They go into `ProductLicense.cs`, so license keys don't change and keys
   already issued work with limits too. A `ProductLicense.cs` with limits needs version 0.9.0 of the packages.
 
-## [0.8.7] - Unreleased
+## [0.8.7] - 2026-12-31
 
 ### Added
 
@@ -33,7 +33,7 @@ They share one version number.
 - The server guide's steps for Caddy on Windows now turn off Caddy's admin API and run it with an account of its own. Before, any program on the server could change
   what Caddy does. If you followed the steps of 0.8.6, add `admin off` and change the service's account.
 
-## [0.8.6] - Unreleased
+## [0.8.6] - Released with 0.8.7
 
 ### Added
 
@@ -79,7 +79,7 @@ They share one version number.
   explain how to copy it by hand.
 - **Server:** the *Documentation* link in the footer had no address.
 
-## [0.8.0] - Unreleased
+## [0.8.0] - Released with 0.8.5
 
 ### Added
 
